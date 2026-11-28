@@ -649,7 +649,10 @@ public final class ResultsAreaController {
 		if (sql.endsWith(";")) {
 			sql = sql.substring(0, sql.length() - 1);
 		}
-		String countSql = "SELECT COUNT(*) FROM (" + sql + ") AS contagem_ide";
+		// Quebras de linha em volta: um comentario de linha no fim da consulta
+		// ("... -- obs") engolia o ") AS contagem_ide" e a contagem dava erro
+		// de sintaxe.
+		String countSql = "SELECT COUNT(*) FROM (\n" + sql + "\n) AS contagem_ide";
 		busy[0] = true;
 		resultStatusBar.setExactTotalBusy(true);
 		AppExecutors.QUERIES.execute(new SwingWorker<Long, Void>() {

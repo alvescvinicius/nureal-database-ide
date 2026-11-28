@@ -2220,6 +2220,12 @@ public class MainWindow extends JFrame {
 	 * reserva.
 	 */
 	private void editConnectionByName(String label) {
+		// Conectando: a pilula ja mostra a conexao NOVA, mas o workspace ativo
+		// ainda e o anterior — editar o ativo abriria a conexao errada.
+		if (connectingWorkspaceName != null) {
+			connectionsPanel.editConnection(connectingWorkspaceName);
+			return;
+		}
 		ConnectionProfile p = (activeWorkspace != null) ? activeWorkspace.profile : null;
 		connectionsPanel.editConnection(p != null ? p.name() : label);
 	}

@@ -1344,7 +1344,7 @@ public final class ObjectExplorerController {
 	 * quiser refinar a consulta na hora).
 	 */
 	private void generateSelect(ObjNode obj) {
-		String sql = "SELECT *\nFROM " + obj.name() + ";\n";
+		String sql = "SELECT *\nFROM " + sqlName(obj.name()) + ";\n";
 		openGeneratedSqlTab("SELECT " + obj.name(), sql, " SELECT gerado na aba atual do editor.");
 	}
 
@@ -1365,9 +1365,9 @@ public final class ObjectExplorerController {
 			owner.statusBar().setText(" Estrutura da tabela ainda carregando — tente de novo em instantes.");
 			return;
 		}
-		StringBuilder sql = new StringBuilder("INSERT INTO ").append(obj.name()).append(" (\n");
+		StringBuilder sql = new StringBuilder("INSERT INTO ").append(sqlName(obj.name())).append(" (\n");
 		for (int i = 0; i < cols.size(); i++) {
-			sql.append("    ").append(cols.get(i).name()).append(i < cols.size() - 1 ? ",\n" : "\n");
+			sql.append("    ").append(sqlName(cols.get(i).name())).append(i < cols.size() - 1 ? ",\n" : "\n");
 		}
 		sql.append(") VALUES (\n");
 		for (int i = 0; i < cols.size(); i++) {
@@ -1389,9 +1389,9 @@ public final class ObjectExplorerController {
 		if (setCols.isEmpty()) {
 			setCols = cols; // tabela so tem colunas de PK — nada mais pra SET, mas gera assim mesmo
 		}
-		StringBuilder sql = new StringBuilder("UPDATE ").append(obj.name()).append("\nSET\n");
+		StringBuilder sql = new StringBuilder("UPDATE ").append(sqlName(obj.name())).append("\nSET\n");
 		for (int i = 0; i < setCols.size(); i++) {
-			sql.append("    ").append(setCols.get(i).name()).append(" = ?").append(i < setCols.size() - 1 ? ",\n" : "\n");
+			sql.append("    ").append(sqlName(setCols.get(i).name())).append(" = ?").append(i < setCols.size() - 1 ? ",\n" : "\n");
 		}
 		appendWhereByPrimaryKey(sql, pk, cols);
 		openGeneratedSqlTab("UPDATE " + obj.name(), sql.toString(), " UPDATE gerado na aba atual do editor.");
@@ -1405,7 +1405,7 @@ public final class ObjectExplorerController {
 			return;
 		}
 		List<ColumnDetail> pk = primaryKeyColumns(cols);
-		StringBuilder sql = new StringBuilder("DELETE FROM ").append(obj.name()).append('\n');
+		StringBuilder sql = new StringBuilder("DELETE FROM ").append(sqlName(obj.name())).append('\n');
 		appendWhereByPrimaryKey(sql, pk, cols);
 		openGeneratedSqlTab("DELETE " + obj.name(), sql.toString(), " DELETE gerado na aba atual do editor.");
 	}
@@ -1420,14 +1420,42 @@ public final class ObjectExplorerController {
 	 * sem chave) e avisa com um comentario no SQL gerado, pra nao passar a
 	 * falsa impressao de que aquilo e seguro/preciso sem revisao.
 	 */
-	private static void appendWhereByPrimaryKey(StringBuilder sql, List<ColumnDetail> pk, List<ColumnDetail> allCols) {
+	/** Nome "simples" (letras, digitos, _ e $, sem comecar por digito): sai sem aspas no SQL gerado. */
+	private static final java.util.regex.Pattern SIMPLE_NAME = java.util.regex.Pattern.compile("[A-Za-z_][A-Za-z0-9_$]*");
+
+	/** Palavras reservadas comuns usadas como nome de tabela/coluna — essas precisam de aspas/crases. */
+	private static final Set<String> RESERVED_NAMES = Set.of("select", "from", "where", "order", "group", "by",
+			"having", "limit", "offset", "table", "index", "key", "primary", "foreign", "user", "desc", "asc",
+			"default", "check", "column", "values", "value", "insert", "update", "delete", "join", "left", "right",
+			"inner", "outer", "on", "in", "is", "not", "null", "and", "or", "as", "case", "when", "then", "else",
+			"end", "union", "all", "distinct", "to", "with", "range", "rows", "row", "interval", "references",
+			"constraint", "create", "drop", "alter", "grant", "rename", "replace", "match", "condition", "current_user",
+			"current_date", "current_time", "current_timestamp", "database", "schema", "trigger", "window");
+
+	/**
+	 * Nome de tabela/coluna para o SQL gerado pelo menu da arvore: sem aspas
+	 * quando e simples (mais legivel); entre crases/aspas do banco quando tem
+	 * espaco, hifen, acento ou e palavra reservada — antes saia sem protecao
+	 * e o SQL gerado ficava invalido (ex.: tabela "order" ou coluna "data-entrada").
+	 */
+	private String sqlName(String name) {
+		if (name == null) {
+			return "";
+		}
+		if (SIMPLE_NAME.matcher(name).matches() && !RESERVED_NAMES.contains(name.toLowerCase(Locale.ROOT))) {
+			return name;
+		}
+		return owner.dialect() != null ? owner.dialect().quoteIdentifier(name) : name;
+	}
+
+	private void appendWhereByPrimaryKey(StringBuilder sql, List<ColumnDetail> pk, List<ColumnDetail> allCols) {
 		List<ColumnDetail> whereCols = pk.isEmpty() ? allCols : pk;
 		if (pk.isEmpty()) {
 			sql.append("-- Tabela sem chave primaria conhecida: revise o WHERE antes de executar.\n");
 		}
 		sql.append("WHERE\n");
 		for (int i = 0; i < whereCols.size(); i++) {
-			sql.append("    ").append(whereCols.get(i).name()).append(" = ?").append(i < whereCols.size() - 1 ? "\n    AND " : "\n");
+			sql.append("    ").append(sqlName(whereCols.get(i).name())).append(" = ?").append(i < whereCols.size() - 1 ? "\n    AND " : "\n");
 		}
 		sql.append(";\n");
 	}
