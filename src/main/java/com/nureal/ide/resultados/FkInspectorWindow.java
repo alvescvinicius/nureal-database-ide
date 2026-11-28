@@ -33,7 +33,6 @@ import javax.swing.JTextField;
 import javax.swing.SwingWorker;
 import javax.swing.filechooser.FileNameExtensionFilter;
 
-import com.formdev.flatlaf.FlatLaf;
 
 import com.nureal.ide.conexao.ConexaoAtivaPort;
 import com.nureal.ide.dialeto.DatabaseDialect;

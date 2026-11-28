@@ -321,6 +321,19 @@ public final class GridEditController {
     }
 
     /**
+     * Script SQL (UPDATE/INSERT/DELETE com os valores) das alteracoes
+     * PENDENTES, sem gravar nada — "Gerar SQL" da grade. Mesma logica de
+     * {@link #apply}; vazio se nao houver pendencias.
+     */
+    public List<String> pendingScript(DatabaseDialect dialect) {
+        if (target == null) {
+            return List.of();
+        }
+        return SqlGridPersistenceEngine.script(dialect, target, model, deletedRows, newRows, dirtyCells,
+                originalRow);
+    }
+
+    /**
      * Aplica tudo que esta pendente numa UNICA transacao: exclusoes, depois
      * atualizacoes, depois insercoes. Qualquer erro desfaz TUDO (rollback) e
      * relanca a excecao — nada no modelo local muda nesse caso, o usuario

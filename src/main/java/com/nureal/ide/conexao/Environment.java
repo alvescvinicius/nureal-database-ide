@@ -33,7 +33,13 @@ public enum Environment {
         return badge;
     }
 
+    /** Cor em uso: a escolhida pelo usuario (ver {@link EnvironmentColors}) ou a padrao. */
     public Color color() {
+        return EnvironmentColors.colorOf(this);
+    }
+
+    /** Cor de fabrica deste ambiente. */
+    public Color defaultColor() {
         return color;
     }
 

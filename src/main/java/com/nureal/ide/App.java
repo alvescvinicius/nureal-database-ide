@@ -1,5 +1,6 @@
 package com.nureal.ide;
 
+import com.nureal.ide.conexao.EnvironmentColors;
 import com.nureal.ide.compartilhado.designsystem.AppTheme;
 import com.nureal.ide.compartilhado.log.GlobalErrorHandler;
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
@@ -41,6 +42,8 @@ public class App {
         // Erros que escapem de qualquer tratamento: log + aviso discreto, sem
         // derrubar a aplicacao (ver GlobalErrorHandler).
         GlobalErrorHandler.install();
+        // Cores de DEV/HML/PROD escolhidas pelo usuario (ver EnvironmentColors).
+        EnvironmentColors.load();
 
         // carrega as customizacoes em resources/com/nureal/ide/theme/FlatLaf.properties
         FlatLaf.registerCustomDefaultsSource("com.nureal.ide.theme");

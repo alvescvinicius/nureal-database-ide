@@ -134,6 +134,44 @@ class SqlGridPersistenceEngineTest {
 
 	// ---------- fixtures ----------
 
+	@Test
+	void scriptGeraUpdateComValoresEditadosEWherePelaPkOriginal() {
+		ResultTableModel model = model("id", "nome", "obs", "criado");
+		model.addRow(new Object[] { 7, "Ana d'Arc", null, java.sql.Timestamp.valueOf("2026-11-28 15:04:05") });
+		model.addRow(new Object[] { 8, "Bia", "x", null });
+		model.addRow(new Object[] { null, "Caio", "c:\\temp", null });
+		EditableTarget target = new EditableTarget("app_prod", "clientes", List.of(0), List.of(0, 1, 2, 3));
+		Map<Integer, Object[]> originalRow = new HashMap<>();
+		// a PK da linha 0 foi editada de 6 para 7: o WHERE usa a ORIGINAL (6)
+		originalRow.put(0, new Object[] { 6, "Ana", "y", null });
+		Map<Integer, Set<Integer>> dirty = new HashMap<>();
+		dirty.put(0, new java.util.LinkedHashSet<>(List.of(3, 1, 0, 2)));
+
+		List<String> script = SqlGridPersistenceEngine.script(dialect, target, model, Set.of(1), Set.of(2), dirty,
+				originalRow);
+
+		assertEquals(List.of(
+				"DELETE FROM `app_prod`.`clientes` WHERE `id` = 8;",
+				"UPDATE `app_prod`.`clientes` SET `id` = 7, `nome` = 'Ana d''Arc', `obs` = NULL, "
+						+ "`criado` = '2026-11-28 15:04:05' WHERE `id` = 6;",
+				"INSERT INTO `app_prod`.`clientes` (`nome`, `obs`) VALUES ('Caio', 'c:\\\\temp');"), script);
+		assertTrue(originalRow.size() == 1, "gerar o script nao pode alterar o estado da edicao");
+	}
+
+	@Test
+	void literaisPorTipo() {
+		assertEquals("NULL", SqlLiteral.of(null, dialect));
+		assertEquals("12.50", SqlLiteral.of(new java.math.BigDecimal("12.50"), dialect));
+		assertEquals("0.0000001", SqlLiteral.of(new java.math.BigDecimal("1E-7"), dialect));
+		assertEquals("TRUE", SqlLiteral.of(Boolean.TRUE, dialect));
+		assertEquals("X'0AFF'", SqlLiteral.of(new byte[] { 0x0A, (byte) 0xFF }, dialect));
+		assertEquals("'2026-11-28'", SqlLiteral.of(java.sql.Date.valueOf("2026-11-28"), dialect));
+		assertEquals("'2026-11-28 10:00:00.5'",
+				SqlLiteral.of(java.sql.Timestamp.valueOf("2026-11-28 10:00:00.5"), dialect));
+		// MySQL: barra invertida escapada (modo padrao do servidor)
+		assertEquals("'a\\\\b'", SqlLiteral.of("a\\b", dialect));
+	}
+
 	private static ResultTableModel model(String... columnNames) {
 		Vector<String> names = new Vector<>(Arrays.asList(columnNames));
 		Class<?>[] types = new Class<?>[columnNames.length];

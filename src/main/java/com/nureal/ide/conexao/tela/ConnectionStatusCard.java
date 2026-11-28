@@ -458,7 +458,7 @@ public final class ConnectionStatusCard extends JPanel {
 	 * Cor do selo de ambiente: no tema escuro, clareada para manter contraste
 	 * sobre o fundo escuro (o verde/vermelho "puros" ficavam apagados).
 	 */
-	private static Color badgeColor(Environment env) {
+	public static Color badgeColor(Environment env) {
 		Color c = env.color();
 		if (!NTheme.isDark()) {
 			return c;

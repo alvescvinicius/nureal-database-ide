@@ -109,6 +109,88 @@ final class SqlGridPersistenceEngine {
 		return new Resultado(inserted, updated, deleted, generatedKeys);
 	}
 
+	/**
+	 * O MESMO que {@link #apply} faria, mas como SCRIPT de texto, sem tocar
+	 * no banco ("Gerar SQL" da grade, como no DBeaver): exclusoes, depois
+	 * atualizacoes, depois insercoes, com os valores como literais (ver
+	 * {@link SqlLiteral}) e o WHERE pela chave primaria ORIGINAL da linha.
+	 * Linhas em ordem crescente e colunas na ordem da grade, para o script
+	 * sair sempre igual. Nao altera nenhum estado.
+	 */
+	static List<String> script(DatabaseDialect dialect, EditableTarget target, ResultTableModel model,
+			Set<Integer> deletedRows, Set<Integer> newRows, Map<Integer, Set<Integer>> dirtyCells,
+			Map<Integer, Object[]> originalRow) {
+		List<String> out = new ArrayList<>();
+		for (int row : new java.util.TreeSet<>(deletedRows)) {
+			if (newRows.contains(row)) {
+				continue;
+			}
+			out.add("DELETE FROM " + qualifiedTable(dialect, target) + literalWhere(dialect, target, model, originalRow, row)
+					+ ";");
+		}
+		for (Map.Entry<Integer, Set<Integer>> e : new java.util.TreeMap<>(dirtyCells).entrySet()) {
+			int row = e.getKey();
+			if (newRows.contains(row) || deletedRows.contains(row) || e.getValue().isEmpty()) {
+				continue;
+			}
+			StringBuilder sql = new StringBuilder("UPDATE ").append(qualifiedTable(dialect, target)).append(" SET ");
+			boolean first = true;
+			for (int col : new java.util.TreeSet<>(e.getValue())) {
+				if (!first) {
+					sql.append(", ");
+				}
+				first = false;
+				sql.append(dialect.quoteIdentifier(model.realColumnName(col))).append(" = ")
+						.append(SqlLiteral.of(model.getValueAt(row, col), dialect));
+			}
+			out.add(sql.append(literalWhere(dialect, target, model, originalRow, row)).append(';').toString());
+		}
+		for (int row : new java.util.TreeSet<>(newRows)) {
+			if (deletedRows.contains(row)) {
+				continue;
+			}
+			List<Integer> cols = new ArrayList<>();
+			for (int col : target.editableColumns()) {
+				if (model.getValueAt(row, col) != null) {
+					cols.add(col);
+				}
+			}
+			if (cols.isEmpty()) {
+				continue;
+			}
+			StringBuilder names = new StringBuilder();
+			StringBuilder values = new StringBuilder();
+			for (int i = 0; i < cols.size(); i++) {
+				if (i > 0) {
+					names.append(", ");
+					values.append(", ");
+				}
+				names.append(dialect.quoteIdentifier(model.realColumnName(cols.get(i))));
+				values.append(SqlLiteral.of(model.getValueAt(row, cols.get(i)), dialect));
+			}
+			out.add("INSERT INTO " + qualifiedTable(dialect, target) + " (" + names + ") VALUES (" + values + ");");
+		}
+		return out;
+	}
+
+	/** WHERE pela PK com os valores ORIGINAIS da linha (antes da edicao), como literais. */
+	private static String literalWhere(DatabaseDialect dialect, EditableTarget target, ResultTableModel model,
+			Map<Integer, Object[]> originalRow, int row) {
+		Object[] original = originalRow.get(row);
+		StringBuilder sb = new StringBuilder(" WHERE ");
+		List<Integer> pkCols = target.primaryKeyColumns();
+		for (int i = 0; i < pkCols.size(); i++) {
+			int col = pkCols.get(i);
+			if (i > 0) {
+				sb.append(" AND ");
+			}
+			Object value = (original != null && col < original.length) ? original[col] : model.getValueAt(row, col);
+			sb.append(dialect.quoteIdentifier(model.realColumnName(col))).append(" = ")
+					.append(SqlLiteral.of(value, dialect));
+		}
+		return sb.toString();
+	}
+
 	private static void safeRollback(Connection conn) {
 		try {
 			conn.rollback();

@@ -739,6 +739,7 @@ public final class ResultsAreaController {
 			grid.table().repaint();
 		});
 		resultStatusBar.onSaveChanges(() -> applyPendingChanges(editController, grid, resultStatusBar, refreshEditUi));
+		resultStatusBar.onGenerateSql(() -> showPendingSql(editController, grid));
 
 		tryEnableEditing(schemaName, model, () -> {
 			resultStatusBar.showEditControls(true);
@@ -859,6 +860,79 @@ public final class ResultsAreaController {
 			return null;
 		}
 		return new EditableTarget(schema, table, pkModelColumns, editableColumns);
+	}
+
+	/**
+	 * "Gerar SQL" da grade: mostra o UPDATE/INSERT/DELETE das alteracoes
+	 * pendentes com os valores, sem gravar nada (as alteracoes continuam
+	 * pendentes). Da para copiar ou abrir numa aba nova do editor.
+	 */
+	private void showPendingSql(GridEditController editController, ResultGrid grid) {
+		if (grid.table().isEditing()) {
+			grid.table().getCellEditor().stopCellEditing(); // inclui a celula ainda em edicao
+		}
+		List<String> statements = editController.pendingScript(owner.connectionManager().dialect());
+		if (statements.isEmpty()) {
+			owner.statusBar().setText(" Nenhuma alteracao pendente para gerar SQL.");
+			return;
+		}
+		EditableTarget target = editController.target();
+		String where = (target.schema() != null ? target.schema() + "." : "") + target.table();
+		String sql = "-- Alteracoes pendentes em " + where + " (NAO salvas no banco)\n"
+				+ String.join("\n", statements) + "\n";
+
+		org.fife.ui.rsyntaxtextarea.RSyntaxTextArea area = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea(sql);
+		com.nureal.ide.editor.SqlEditorPane.styleAsReadOnlySql(area);
+		area.setText(sql);
+		area.setCaretPosition(0);
+		JScrollPane scroll = new JScrollPane(area);
+		scroll.setPreferredSize(new java.awt.Dimension(owner.scaledPx(760), owner.scaledPx(300)));
+
+		javax.swing.JDialog dialog = new javax.swing.JDialog(owner,
+				"SQL das alteracoes (" + statements.size() + " instrucao(oes))", true);
+		JButton copy = new JButton("Copiar");
+		copy.addActionListener(e -> {
+			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
+					.setContents(new java.awt.datatransfer.StringSelection(sql), null);
+			owner.statusBar().setText(" SQL das alteracoes copiado.");
+			dialog.dispose();
+		});
+		JButton openTab = new JButton("Abrir em nova aba");
+		openTab.addActionListener(e -> {
+			String title = "Alteracoes " + target.table();
+			int n = 1;
+			while (owner.titleExists(title)) {
+				title = "Alteracoes " + target.table() + " " + (++n);
+			}
+			if (owner.addQueryTab(title, sql)) {
+				owner.statusBar().setText(" SQL das alteracoes aberto numa aba nova (nada foi salvo no banco).");
+			}
+			dialog.dispose();
+		});
+		JButton close = new JButton("Fechar");
+		close.addActionListener(e -> dialog.dispose());
+		Buttons.stylePrimary(copy);
+		JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
+		buttons.add(close);
+		buttons.add(openTab);
+		buttons.add(copy);
+		JLabel note = new JLabel("As alteracoes continuam pendentes na grade; use \"Salvar alteracoes\" para gravar.");
+		note.setForeground(GridTheme.MUTED_TEXT);
+		JPanel south = new JPanel(new BorderLayout(0, 8));
+		south.add(note, BorderLayout.NORTH);
+		south.add(buttons, BorderLayout.SOUTH);
+		JPanel content = new JPanel(new BorderLayout(0, 10));
+		content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+		content.add(scroll, BorderLayout.CENTER);
+		content.add(south, BorderLayout.SOUTH);
+		dialog.setContentPane(content);
+		dialog.getRootPane().setDefaultButton(copy);
+		dialog.getRootPane().registerKeyboardAction(e -> dialog.dispose(),
+				javax.swing.KeyStroke.getKeyStroke(java.awt.event.KeyEvent.VK_ESCAPE, 0),
+				javax.swing.JComponent.WHEN_IN_FOCUSED_WINDOW);
+		dialog.pack();
+		dialog.setLocationRelativeTo(owner);
+		dialog.setVisible(true);
 	}
 
 	/** Pede confirmacao e aplica tudo que esta pendente numa unica transacao (ver {@link GridEditController#apply}). */

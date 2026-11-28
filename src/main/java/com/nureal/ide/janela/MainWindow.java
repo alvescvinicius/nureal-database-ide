@@ -2,6 +2,7 @@ package com.nureal.ide.janela;
 
 import com.nureal.ide.atualizacao.ReleaseNotesDialog;
 import com.nureal.ide.atualizacao.UpdateBanner;
+import com.nureal.ide.conexao.tela.EnvironmentColorsDialog;
 import com.nureal.ide.conexao.tela.ChangePasswordDialog;
 import com.nureal.ide.conexao.tela.ConnectionDialog;
 import com.nureal.ide.conexao.tela.ConnectionStatusCard;
@@ -18,6 +19,7 @@ import com.nureal.ide.objetos.TableMetadataCache;
 import com.nureal.ide.objetos.TreeHoverTracker;
 import com.nureal.ide.resultados.ResultsAreaController;
 import com.nureal.ide.compartilhado.log.GlobalErrorHandler;
+import com.nureal.ide.compartilhado.designsystem.ChipIcon;
 import com.nureal.ide.compartilhado.designsystem.ChevronIcon;
 import com.nureal.ide.compartilhado.ui.HtmlText;
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
@@ -325,7 +327,8 @@ public class MainWindow extends JFrame {
 	 */
 	private JButton schemaButton;
 	/** Vermelho do botao "Parar" (mesmo tom do ambiente de producao). */
-	private static final Color STOP_COLOR = Environment.PRODUCTION.color();
+	/** Vermelho do botao "Parar" — fixo, independente da cor escolhida para PROD (ver EnvironmentColors). */
+	private static final Color STOP_COLOR = new Color(0xD93A3A);
 	/** Nome da conexao em processo de conectar agora (ver {@link #setConnectingState}), ou null. */
 	private String connectingWorkspaceName;
 	/**
@@ -1320,6 +1323,8 @@ public class MainWindow extends JFrame {
 				this::toggleSidebarSide);
 		actions.register("compact", "Alternar modo compacto", view, null, false, () -> true, this::toggleCompactMode);
 		actions.register("theme", "Alternar tema claro/escuro", view, null, false, () -> true, this::toggleTheme);
+		actions.register("envColors", "Cores dos ambientes (DEV/HML/PROD)...", view, null, false, () -> true,
+				this::chooseEnvironmentColors);
 		// Um comando por tema na paleta de comandos ("Tema: Nord"...).
 		for (AppTheme t : AppTheme.values()) {
 			actions.register("theme." + t.name(), "Tema: " + t.label(), view, null, false, () -> true,
@@ -1431,6 +1436,9 @@ public class MainWindow extends JFrame {
 
 		menu.add(formatMenuHeader("Aparencia"));
 		menu.add(buildThemeMenu());
+		JMenuItem envColors = new JMenuItem("Cores dos ambientes (DEV/HML/PROD)...");
+		envColors.addActionListener(a -> chooseEnvironmentColors());
+		menu.add(envColors);
 
 		menu.add(formatMenuHeader("Layout"));
 		JMenuItem moveSidebar = new JMenuItem(
@@ -2176,7 +2184,9 @@ public class MainWindow extends JFrame {
 				continue;
 			}
 			Environment env = w.profile().environment();
-			connectionTabs.setForegroundAt(i, env == Environment.PRODUCTION ? env.color() : null);
+			// Titulo na cor normal do tema (pedido do usuario: texto colorido
+			// ficava ruim); o ambiente aparece num selo ao lado da bolinha.
+			connectionTabs.setForegroundAt(i, null);
 			connectionTabs.setToolTipTextAt(i, w.name() + " \u2014 " + env.label());
 			Icon dot;
 			if (w.name().equals(connectingWorkspaceName)) {
@@ -2186,7 +2196,8 @@ public class MainWindow extends JFrame {
 			} else {
 				dot = ConnectionsPanel.statusDot(new Color(0xC4C9D1));
 			}
-			connectionTabs.setIconAt(i, dot);
+			connectionTabs.setIconAt(i, env == Environment.DEVELOPMENT ? dot
+					: new ChipIcon(dot, env.badge(), ConnectionStatusCard.badgeColor(env)));
 		}
 	}
 
@@ -4060,6 +4071,16 @@ public class MainWindow extends JFrame {
 			menu.add(item);
 		}
 		return menu;
+	}
+
+	/** Abre a escolha das cores de DEV/HML/PROD e aplica na hora em selo, aba e pilula. */
+	private void chooseEnvironmentColors() {
+		if (EnvironmentColorsDialog.show(this)) {
+			connectionCard.refreshTheme();
+			refreshConnectionTabDots();
+			connectionsPanel.repaint();
+			statusBar.setText(" Cores dos ambientes atualizadas.");
+		}
 	}
 
 	/** Atalho "alternar claro/escuro": volta ao ultimo tema usado do grupo oposto. */

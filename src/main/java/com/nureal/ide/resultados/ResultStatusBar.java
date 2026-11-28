@@ -113,6 +113,12 @@ final class ResultStatusBar {
     private final JButton deleteRowsButton = new JButton("Excluir linha(s)");
     private final JLabel pendingLabel = new JLabel();
     private final JButton discardButton = new JButton("Descartar");
+    /**
+     * "Gerar SQL": monta o UPDATE/INSERT/DELETE das alteracoes pendentes com
+     * os valores, SEM gravar (como no DBeaver) — para copiar, revisar ou
+     * rodar depois.
+     */
+    private final JButton generateSqlButton = new JButton("Gerar SQL");
     private final JButton saveChangesButton = new JButton("Salvar alteracoes");
 
     ResultStatusBar() {
@@ -192,7 +198,10 @@ final class ResultStatusBar {
         // Mesmo padrao secundario/primario de qualquer dialogo do app (ver
         // Buttons) — "Salvar alteracoes" e a acao de CONFIRMACAO desta barra
         // (preenchida na cor da marca), o resto e secundario (contorno).
-        for (JButton btn : new JButton[] { editModeToggle, addRowButton, deleteRowsButton, discardButton }) {
+        Buttons.bindThemedIcon(generateSqlButton, IconType.COPY, 13, () -> GridTheme.HEADER_FOREGROUND);
+        generateSqlButton.setToolTipText("Gerar o UPDATE/INSERT/DELETE das alteracoes pendentes, sem salvar no banco");
+        for (JButton btn : new JButton[] { editModeToggle, addRowButton, deleteRowsButton, discardButton,
+                generateSqlButton }) {
             Buttons.styleSecondary(btn);
         }
         Buttons.stylePrimary(saveChangesButton);
@@ -203,6 +212,7 @@ final class ResultStatusBar {
         editLeft.add(deleteRowsButton);
         editLeft.add(pendingLabel);
         JPanel editRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 3));
+        editRight.add(generateSqlButton);
         editRight.add(discardButton);
         editRight.add(saveChangesButton);
 
@@ -292,6 +302,10 @@ final class ResultStatusBar {
         saveChangesButton.addActionListener(e -> action.run());
     }
 
+    void onGenerateSql(Runnable action) {
+        generateSqlButton.addActionListener(e -> action.run());
+    }
+
     void onDiscardChanges(Runnable action) {
         discardButton.addActionListener(e -> action.run());
     }
@@ -318,6 +332,7 @@ final class ResultStatusBar {
         deleteRowsButton.setVisible(on);
         pendingLabel.setVisible(on);
         discardButton.setVisible(on);
+        generateSqlButton.setVisible(on);
         saveChangesButton.setVisible(on);
     }
 
@@ -327,6 +342,7 @@ final class ResultStatusBar {
         addRowButton.setEnabled(!busy);
         deleteRowsButton.setEnabled(!busy);
         discardButton.setEnabled(!busy);
+        generateSqlButton.setEnabled(!busy);
         saveChangesButton.setEnabled(!busy);
     }
 
@@ -340,6 +356,7 @@ final class ResultStatusBar {
         pendingLabel.setText(pendingCount > 0 ? pendingCount + " alteracao(oes) pendente(s)" : "");
         saveChangesButton.setEnabled(pendingCount > 0);
         discardButton.setEnabled(pendingCount > 0);
+        generateSqlButton.setEnabled(pendingCount > 0);
         deleteRowsButton.setEnabled(hasSelection);
     }
 
