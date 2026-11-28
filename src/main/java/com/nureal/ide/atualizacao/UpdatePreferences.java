@@ -1,7 +1,8 @@
 package com.nureal.ide.atualizacao;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -61,7 +62,7 @@ public class UpdatePreferences {
         }
         boolean autoCheckEnabled = true;
         String skippedVersion = "";
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines = ArquivoSeguro.readLines(file);
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) {
@@ -94,6 +95,6 @@ public class UpdatePreferences {
         sb.append("# Nureal Database IDE - preferencias de atualizacao automatica\n\n");
         sb.append("autoCheckEnabled=").append(state.autoCheckEnabled()).append('\n');
         sb.append("skippedVersion=").append(state.skippedVersion()).append('\n');
-        Files.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
+        ArquivoSeguro.write(file, sb.toString());
     }
 }

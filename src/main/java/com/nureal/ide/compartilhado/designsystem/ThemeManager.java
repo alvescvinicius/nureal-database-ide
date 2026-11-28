@@ -1,8 +1,9 @@
 package com.nureal.ide.compartilhado.designsystem;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import java.awt.Color;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -87,7 +88,7 @@ public final class ThemeManager {
     static AppTheme load(Path file) {
         try {
             if (Files.exists(file)) {
-                for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+                for (String raw : ArquivoSeguro.readLines(file)) {
                     String line = raw.trim();
                     if (line.startsWith("theme=")) {
                         return AppTheme.parse(line.substring("theme=".length()));
@@ -106,8 +107,7 @@ public final class ThemeManager {
             if (parent != null) {
                 Files.createDirectories(parent);
             }
-            Files.writeString(file, "# Nureal Database IDE - tema\ntheme=" + theme.name() + "\n",
-                    StandardCharsets.UTF_8);
+            ArquivoSeguro.write(file, "# Nureal Database IDE - tema\ntheme=" + theme.name() + "\n");
         } catch (IOException ex) {
             AppLogger.fine("Nao foi possivel gravar o tema: " + file, ex);
         }

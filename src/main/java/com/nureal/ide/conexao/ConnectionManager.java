@@ -41,6 +41,9 @@ public class ConnectionManager implements ConexaoAtivaPort {
     private Connection primaryConnection;
     /** Ultima vez que {@link #primaryConnection} foi usada ou testada — ver {@link #getConnection()}. */
     private long primaryLastCheck;
+    /** Esquema escolhido na interface (ver {@link #setDefaultSchema}) e o ja aplicado na conexao principal. */
+    private String defaultSchema;
+    private String primaryAppliedSchema;
     private ConnectionProfile profile;
 
     public ConnectionManager(DatabaseDialect dialect) {
@@ -107,6 +110,7 @@ public class ConnectionManager implements ConexaoAtivaPort {
             discardConnection(primaryConnection);
             try {
                 primaryConnection = dataSource.getConnection();
+                primaryAppliedSchema = null; // conexao nova: reaplica o esquema abaixo
             } catch (SQLException ex) {
                 // Sem rede agora: devolve a conexao antiga; o erro aparece na
                 // operacao de quem chamou, como antes.
@@ -114,7 +118,46 @@ public class ConnectionManager implements ConexaoAtivaPort {
             }
         }
         primaryLastCheck = now;
+        applyDefaultSchemaToPrimary();
         return primaryConnection;
+    }
+
+    /**
+     * Guarda o esquema em uso; e aplicado na conexao principal na proxima
+     * {@link #getConnection()} (sempre fora da EDT — trocar o esquema e uma
+     * ida ao servidor).
+     */
+    @Override
+    public synchronized void updatePassword(String newPassword) {
+        if (profile != null) {
+            profile = profile.withPassword(newPassword);
+        }
+        if (dataSource != null) {
+            try {
+                dataSource.setPassword(newPassword);
+            } catch (RuntimeException ex) {
+                AppLogger.warning("Nao foi possivel atualizar a senha do pool; reconecte para usar a nova", ex);
+            }
+        }
+    }
+
+    @Override
+    public synchronized void setDefaultSchema(String schema) {
+        this.defaultSchema = (schema == null || schema.isBlank()) ? null : schema;
+    }
+
+    private void applyDefaultSchemaToPrimary() {
+        if (defaultSchema == null || primaryConnection == null || defaultSchema.equals(primaryAppliedSchema)) {
+            return;
+        }
+        try {
+            dialect.applyDefaultSchema(primaryConnection, defaultSchema);
+            primaryAppliedSchema = defaultSchema;
+        } catch (SQLException | RuntimeException ex) {
+            // Esquema sumiu/sem permissao: segue sem padrao; o erro real
+            // aparece na consulta de quem chamou, como antes.
+            AppLogger.fine("Nao foi possivel aplicar o esquema " + defaultSchema + " na conexao principal", ex);
+        }
     }
 
     /** {@code true} se a conexao responde dentro de {@link #VALIDATION_TIMEOUT_SECONDS}. */

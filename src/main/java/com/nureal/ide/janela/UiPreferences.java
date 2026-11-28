@@ -1,9 +1,10 @@
 package com.nureal.ide.janela;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import java.awt.Dimension;
 import java.awt.Rectangle;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -90,7 +91,7 @@ public class UiPreferences {
         Rectangle sidePanelWindowBounds = null;
         Dimension sidePanelFloatingSize = null;
 
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines = ArquivoSeguro.readLines(file);
         for (String raw : lines) {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) {
@@ -154,7 +155,7 @@ public class UiPreferences {
         if (f != null) {
             sb.append("sidePanelFloatingSize=").append(f.width).append(',').append(f.height).append('\n');
         }
-        Files.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
+        ArquivoSeguro.write(file, sb.toString());
     }
 
     private static int parseIndex(String s) {

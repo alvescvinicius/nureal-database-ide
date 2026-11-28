@@ -1,5 +1,7 @@
 package com.nureal.ide.compartilhado.seguranca;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import javax.crypto.Cipher;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
@@ -106,8 +108,10 @@ public final class LocalVault implements CredentialCipher {
                 cachedKey = new SecretKeySpec(raw, "AES");
                 return cachedKey;
             }
-            // tamanho inesperado: arquivo corrompido — gera uma nova chave abaixo
-            // (dados cifrados com a chave antiga ficam irrecuperaveis).
+            // Tamanho inesperado: arquivo corrompido. Antes de gerar uma chave
+            // nova por cima, guarda a atual com outro nome — sem isto, a chave
+            // antiga sumia e os dados cifrados com ela ficavam irrecuperaveis.
+            ArquivoSeguro.preserve(keyFile, "corrompida");
         }
         byte[] raw = new byte[KEY_LENGTH_BYTES];
         new SecureRandom().nextBytes(raw);
@@ -121,7 +125,7 @@ public final class LocalVault implements CredentialCipher {
         if (parent != null) {
             Files.createDirectories(parent);
         }
-        Files.write(keyFile, raw);
+        ArquivoSeguro.write(keyFile, raw);
         restrictPermissions();
     }
 

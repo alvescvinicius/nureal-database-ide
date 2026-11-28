@@ -104,4 +104,34 @@ class ConnectionStoreTest {
 			}
 		};
 	}
+
+	@Test
+	void arquivoIlegivelRecuperaDoBackupSemPerderNada(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("connections.conf");
+		ConnectionStore store = new ConnectionStore(file, identityCipher());
+		ConnectionProfile a = new ConnectionProfile("a", "h", 3306, "s", "u", "", false, ProviderType.MYSQL);
+		store.save(List.of(a));
+		store.save(List.of(a)); // agora existe connections.conf.bak com "a"
+		Files.writeString(file, "NUREAL-ENC-V1\n%%%corrompido%%%\n");
+		assertEquals(List.of(a), store.load(), "deve recuperar do .bak em silencio");
+	}
+
+	@Test
+	void gravarDepoisDeFalhaDeLeituraPreservaOArquivoAntigo(@TempDir Path dir) throws IOException {
+		Path file = dir.resolve("connections.conf");
+		Files.writeString(file, "NUREAL-ENC-V1\n%%%cifrado-com-outra-chave%%%\n");
+		ConnectionStore store = new ConnectionStore(file, identityCipher());
+		try {
+			store.load();
+		} catch (IOException expected) {
+			// leitura falha: e o cenario do bug
+		}
+		ConnectionProfile novo = new ConnectionProfile("novo", "h", 3306, "s", "u", "", false, ProviderType.MYSQL);
+		store.save(List.of(novo));
+		try (var files = Files.list(dir)) {
+			assertTrue(files.anyMatch(p -> p.getFileName().toString().startsWith("connections.conf.ilegivel-")),
+					"o arquivo antigo precisa ser preservado antes de ser sobrescrito");
+		}
+		assertEquals(List.of(novo), store.load());
+	}
 }

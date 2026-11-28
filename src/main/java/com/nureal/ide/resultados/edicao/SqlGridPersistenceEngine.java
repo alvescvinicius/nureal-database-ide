@@ -136,7 +136,7 @@ final class SqlGridPersistenceEngine {
 
 	private static void executeDelete(Connection conn, DatabaseDialect dialect, ResultTableModel model,
 			EditableTarget target, Map<Integer, Object[]> originalRow, int row) throws SQLException {
-		String sql = "DELETE FROM " + dialect.quoteIdentifier(target.table()) + whereClause(dialect, target, model);
+		String sql = "DELETE FROM " + qualifiedTable(dialect, target) + whereClause(dialect, target, model);
 		try (PreparedStatement ps = conn.prepareStatement(sql)) {
 			bindPk(ps, model, target, originalRow, row, 1);
 			requireSingleRow(ps.executeUpdate(), "excluir");
@@ -147,7 +147,7 @@ final class SqlGridPersistenceEngine {
 			EditableTarget target, Map<Integer, Object[]> originalRow, int row, Set<Integer> dirtyColumns)
 			throws SQLException {
 		List<Integer> cols = new ArrayList<>(dirtyColumns);
-		StringBuilder sql = new StringBuilder("UPDATE ").append(dialect.quoteIdentifier(target.table())).append(" SET ");
+		StringBuilder sql = new StringBuilder("UPDATE ").append(qualifiedTable(dialect, target)).append(" SET ");
 		for (int i = 0; i < cols.size(); i++) {
 			if (i > 0) {
 				sql.append(", ");
@@ -181,7 +181,7 @@ final class SqlGridPersistenceEngine {
 		if (cols.isEmpty()) {
 			return false;
 		}
-		StringBuilder sql = new StringBuilder("INSERT INTO ").append(dialect.quoteIdentifier(target.table())).append(" (");
+		StringBuilder sql = new StringBuilder("INSERT INTO ").append(qualifiedTable(dialect, target)).append(" (");
 		for (int i = 0; i < cols.size(); i++) {
 			if (i > 0) {
 				sql.append(", ");
@@ -263,5 +263,15 @@ final class SqlGridPersistenceEngine {
 		for (int pkCol : target.primaryKeyColumns()) {
 			ps.setObject(idx++, full[pkCol]);
 		}
+	}
+
+	/**
+	 * Tabela qualificada pelo esquema de origem dos dados ({@code esquema.tabela}):
+	 * a gravacao nunca depende de qual esquema esta ativo na conexao no
+	 * momento de salvar.
+	 */
+	static String qualifiedTable(DatabaseDialect dialect, EditableTarget target) {
+		String table = dialect.quoteIdentifier(target.table());
+		return (target.schema() != null) ? dialect.quoteIdentifier(target.schema()) + "." + table : table;
 	}
 }

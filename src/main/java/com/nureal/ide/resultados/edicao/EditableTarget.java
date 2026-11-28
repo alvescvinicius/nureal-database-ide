@@ -19,11 +19,19 @@ import java.util.List;
  */
 public final class EditableTarget {
 
+    /** Esquema de origem dos dados — UPDATE/DELETE/INSERT sempre qualificados com ele (ver SqlGridPersistenceEngine). */
+    private final String schema;
     private final String table;
     private final List<Integer> primaryKeyColumns;
     private final List<Integer> editableColumns;
 
     public EditableTarget(String table, List<Integer> primaryKeyColumns, List<Integer> editableColumns) {
+        this(null, table, primaryKeyColumns, editableColumns);
+    }
+
+    public EditableTarget(String schema, String table, List<Integer> primaryKeyColumns,
+            List<Integer> editableColumns) {
+        this.schema = (schema == null || schema.isBlank()) ? null : schema;
         this.table = table;
         this.primaryKeyColumns = List.copyOf(primaryKeyColumns);
         this.editableColumns = List.copyOf(editableColumns);
@@ -31,6 +39,11 @@ public final class EditableTarget {
 
     public String table() {
         return table;
+    }
+
+    /** Esquema de origem; {@code null} = esquema padrao da conexao. */
+    public String schema() {
+        return schema;
     }
 
     /** Indices (do modelo) das colunas de chave primaria presentes no resultado. */

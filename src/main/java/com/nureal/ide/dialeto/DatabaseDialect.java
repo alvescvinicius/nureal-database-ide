@@ -26,7 +26,8 @@ import java.util.Optional;
  * usa {@code DatabaseDialect} hoje.
  */
 public interface DatabaseDialect
-        extends ConnectionCapability, SqlSyntaxCapability, MetadataCapability, DdlCapability {
+        extends ConnectionCapability, SqlSyntaxCapability, MetadataCapability, DdlCapability,
+        PasswordChangeCapability {
 
     /** Administracao de usuarios/privilegios/roles — {@code Optional.empty()} se o driver nao suportar (ver {@link SecurityCapability}). */
     Optional<SecurityCapability> security();

@@ -1,5 +1,7 @@
 package com.nureal.ide;
 
+import com.nureal.ide.compartilhado.designsystem.AppTheme;
+import com.nureal.ide.compartilhado.log.GlobalErrorHandler;
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
 import java.awt.AWTEvent;
 import java.awt.Component;
@@ -36,6 +38,9 @@ public class App {
 
     public static void main(String[] args) {
         AppLogger.init();
+        // Erros que escapem de qualquer tratamento: log + aviso discreto, sem
+        // derrubar a aplicacao (ver GlobalErrorHandler).
+        GlobalErrorHandler.install();
 
         // carrega as customizacoes em resources/com/nureal/ide/theme/FlatLaf.properties
         FlatLaf.registerCustomDefaultsSource("com.nureal.ide.theme");
@@ -44,7 +49,14 @@ public class App {
         UIManager.put("defaultFont", pickUiFont(12));
         // Tema salvo pelo usuario (ver ThemeManager/AppTheme); sem escolha
         // salva, o escuro padrao de sempre.
-        ThemeManager.installSaved();
+        try {
+            ThemeManager.installSaved();
+        } catch (RuntimeException ex) {
+            // Tema salvo invalido/quebrado nunca impede a IDE de abrir: cai no
+            // escuro padrao.
+            AppLogger.warning("Falha ao aplicar o tema salvo; usando o padrao", ex);
+            ThemeManager.install(AppTheme.DARK);
+        }
 
         // Barra de titulo customizada (icone da marca + min/max/fechar no
         // mesmo estilo do resto da UI, claro/escuro seguindo o tema) em vez
@@ -69,7 +81,20 @@ public class App {
         // infraestrutura dos modulos ANTES de MainWindow existir — MainWindow so recebe
         // os objetos prontos, nunca os constroi sozinha.
         ComposicaoRaiz raiz = new ComposicaoRaiz();
-        SwingUtilities.invokeLater(() -> new MainWindow(raiz).setVisible(true));
+        SwingUtilities.invokeLater(() -> {
+            try {
+                new MainWindow(raiz).setVisible(true);
+            } catch (RuntimeException | Error ex) {
+                // Falha ao montar a janela: em vez de o app "nao abrir" sem
+                // explicacao, mostra o motivo e onde esta o log.
+                AppLogger.severe("Falha ao abrir a janela principal", ex);
+                javax.swing.JOptionPane.showMessageDialog(null,
+                        "A Nureal Database IDE nao conseguiu abrir:\n" + ex
+                                + "\n\nDetalhes em ~/.nureal-ide/nureal-ide.log",
+                        "Nureal Database IDE", javax.swing.JOptionPane.ERROR_MESSAGE);
+                System.exit(1);
+            }
+        });
     }
 
     /**

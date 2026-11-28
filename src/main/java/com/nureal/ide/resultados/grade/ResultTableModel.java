@@ -46,6 +46,19 @@ public final class ResultTableModel extends DefaultTableModel implements TabelaE
     private final transient String[] realColumnNames;
     private final transient String[] sqlTypeNames;
     private final transient ColumnJdbcMeta[] jdbcMeta;
+    /**
+     * Esquema/banco de origem de cada coluna, como o DRIVER informa (MySQL:
+     * catalogo da tabela de verdade, mesmo numa consulta {@code outro_db.t}).
+     * Pode ser {@code null}/vazio quando o driver nao informa.
+     */
+    private transient String[] sourceSchemas;
+    /**
+     * Esquema em que a consulta RODOU (esquema da sessao no momento da
+     * execucao). A grade e redesenhada ao trocar de aba/tema e o "esquema
+     * ativo" da interface pode ja ser outro — edicao, inspetor de FK e
+     * exportacao usam ESTE, para nunca gravar/consultar no esquema errado.
+     */
+    private transient String originSchema;
 
     /**
      * Controlador de edicao (ver {@link GridEditController}), instalado por
@@ -137,6 +150,28 @@ public final class ResultTableModel extends DefaultTableModel implements TabelaE
         }
 
         return Object.class;
+    }
+
+    public void setSourceSchemas(String[] schemas) {
+        this.sourceSchemas = schemas;
+    }
+
+    /** Esquema de origem da coluna informado pelo driver; {@code null} se desconhecido. */
+    public String sourceSchema(int column) {
+        if (sourceSchemas == null || column < 0 || column >= sourceSchemas.length) {
+            return null;
+        }
+        String s = sourceSchemas[column];
+        return (s == null || s.isBlank()) ? null : s;
+    }
+
+    public void setOriginSchema(String schema) {
+        this.originSchema = (schema == null || schema.isBlank()) ? null : schema;
+    }
+
+    /** Esquema em que a consulta rodou; {@code null} se desconhecido. */
+    public String originSchema() {
+        return originSchema;
     }
 
     /**

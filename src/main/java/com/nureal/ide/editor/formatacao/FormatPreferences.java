@@ -1,7 +1,8 @@
 package com.nureal.ide.editor.formatacao;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -93,7 +94,7 @@ public class FormatPreferences {
         boolean indentJson = true;
         String fontFamily = "";
 
-        for (String raw : Files.readAllLines(file, StandardCharsets.UTF_8)) {
+        for (String raw : ArquivoSeguro.readLines(file)) {
             String line = raw.trim();
             if (line.isEmpty() || line.startsWith("#")) {
                 continue;
@@ -135,7 +136,7 @@ public class FormatPreferences {
         sb.append("indentWidth=").append(state.indentWidth()).append('\n');
         sb.append("indentJson=").append(state.indentJson()).append('\n');
         sb.append("editorFontFamily=").append(state.editorFontFamily()).append('\n');
-        Files.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
+        ArquivoSeguro.write(file, sb.toString());
     }
 
     private static SqlFormatter.KeywordCase parseKeywordCase(String s) {

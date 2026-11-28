@@ -2,6 +2,7 @@ package com.nureal.ide.janela;
 
 import com.nureal.ide.atualizacao.ReleaseNotesDialog;
 import com.nureal.ide.atualizacao.UpdateBanner;
+import com.nureal.ide.conexao.tela.ChangePasswordDialog;
 import com.nureal.ide.conexao.tela.ConnectionDialog;
 import com.nureal.ide.conexao.tela.ConnectionStatusCard;
 import com.nureal.ide.conexao.tela.ConnectionsPanel;
@@ -16,6 +17,7 @@ import com.nureal.ide.objetos.ObjectExplorerController;
 import com.nureal.ide.objetos.TableMetadataCache;
 import com.nureal.ide.objetos.TreeHoverTracker;
 import com.nureal.ide.resultados.ResultsAreaController;
+import com.nureal.ide.compartilhado.log.GlobalErrorHandler;
 import com.nureal.ide.compartilhado.designsystem.ChevronIcon;
 import com.nureal.ide.compartilhado.ui.HtmlText;
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
@@ -62,6 +64,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CancellationException;
@@ -325,6 +328,12 @@ public class MainWindow extends JFrame {
 	private static final Color STOP_COLOR = Environment.PRODUCTION.color();
 	/** Nome da conexao em processo de conectar agora (ver {@link #setConnectingState}), ou null. */
 	private String connectingWorkspaceName;
+	/**
+	 * Conexoes com uma tentativa de conexao EM ANDAMENTO — um segundo clique
+	 * em "conectar" na mesma conexao, antes da primeira terminar, abria um
+	 * segundo pool e o primeiro ficava aberto e esquecido.
+	 */
+	private final Set<String> connectingNames = new HashSet<>();
 	/**
 	 * Execucao em andamento de UM terminal: o {@link SwingWorker} e o
 	 * {@link Statement} JDBC atualmente rodando (para {@code Statement#cancel}
@@ -918,6 +927,8 @@ public class MainWindow extends JFrame {
 		// links "Carregar todas as linhas restantes"/"Ver total exato" da
 		// grade, ancorado bem em cima deles logo apos rodar uma consulta.
 		NToast.attach(this, statusBar, resultsArea);
+		// Erros nao tratados viram aviso discreto no mesmo toast (ver GlobalErrorHandler).
+		GlobalErrorHandler.setNotifier(statusBar::setText);
 
 		applyDensityToPanels();
 	}
@@ -1326,6 +1337,9 @@ public class MainWindow extends JFrame {
 				() -> showConnectionsPopup(connectionCard.popupAnchor()));
 		actions.register("newConnection", "Nova conexao...", conn, null, false, () -> true,
 				connectionsPanel::createNewConnection);
+		actions.register("changePassword", "Alterar senha da conexao ativa...", conn, null, false,
+				() -> activeWorkspace != null && activeWorkspace.profile != null,
+				() -> changeConnectionPassword(activeWorkspace != null ? activeWorkspace.profile : null));
 		actions.register("switchSchema", "Trocar esquema", conn, null, false, connected,
 				() -> objectExplorer.showSchemaQuickSwitch(schemaButton != null ? schemaButton : connectionCard.popupAnchor()));
 
@@ -2230,6 +2244,131 @@ public class MainWindow extends JFrame {
 		connectionsPanel.editConnection(p != null ? p.name() : label);
 	}
 
+	/**
+	 * "Alterar senha..." (menu da conexao ou paleta de comandos). Com a
+	 * conexao aberta, usa a senha da sessao como "senha atual" e atualiza o
+	 * pool para as proximas conexoes.
+	 */
+	private void changeConnectionPassword(ConnectionProfile saved) {
+		if (saved == null) {
+			return;
+		}
+		Conexao w = workspaces.get(saved.name());
+		ConnectionProfile base = (w != null && w.profile != null) ? w.profile : saved;
+		String fresh = askNewPassword(base, null);
+		if (fresh == null) {
+			return;
+		}
+		if (w != null && w.profile != null) {
+			w.updateProfile(w.profile.withPassword(fresh));
+			w.mgr.updatePassword(fresh);
+		}
+		statusBar.setText(" Senha de \"" + saved.name() + "\" alterada.");
+	}
+
+	/**
+	 * Abre a troca de senha do proprio usuario (ver {@link ChangePasswordDialog}
+	 * e {@link com.nureal.ide.dialeto.PasswordChangeCapability}). Depois de
+	 * trocar, confere entrando com a senha nova e grava a senha nova na
+	 * conexao salva (se ela guarda senha). Devolve a senha nova ou
+	 * {@code null} se cancelado / nao suportado.
+	 */
+	private String askNewPassword(ConnectionProfile profile, String reason) {
+		DatabaseDialect dialect = driverRegistry.driverFor(profile.provider());
+		if (!dialect.supportsOwnPasswordChange()) {
+			JOptionPane.showMessageDialog(this, "Este tipo de banco nao tem senha de usuario para alterar.",
+					"Alterar senha", JOptionPane.INFORMATION_MESSAGE);
+			return null;
+		}
+		String[] verifyProblem = new String[1];
+		String fresh = ChangePasswordDialog.show(this, profile, reason, (current, next) -> {
+			dialect.changeOwnPassword(profile.withPassword(current), next);
+			try {
+				ConnectionManager.testConnection(dialect, profile.withPassword(next));
+			} catch (SQLException verify) {
+				verifyProblem[0] = verify.getMessage();
+			}
+		});
+		if (fresh == null) {
+			return null;
+		}
+		connectionsPanel.updateSavedPassword(profile.name(), fresh);
+		if (verifyProblem[0] != null) {
+			AppLogger.warning("Senha trocada, mas o teste de login com a nova senha falhou: " + verifyProblem[0], null);
+			JOptionPane.showMessageDialog(this,
+					"A senha foi alterada no servidor, mas o teste de login com a nova senha falhou:\n"
+							+ verifyProblem[0] + "\n\nGuarde a nova senha; se o problema continuar, confira com o"
+							+ " administrador do banco.",
+					"Alterar senha", JOptionPane.WARNING_MESSAGE);
+		}
+		return fresh;
+	}
+
+	/**
+	 * Conexao editada e gravada (ver {@link ConnectionsPanel#setOnProfileEdited}).
+	 * Se ela estiver ABERTA, o workspace passa a usar o perfil novo na hora:
+	 * ambiente (confirmacao de escrita em PROD, cor da aba, selo), nome (aba,
+	 * pilula, sessao salva). Renomear tambem leva junto as consultas salvas e
+	 * o historico. Endereco/usuario/senha valem na proxima conexao.
+	 */
+	private void onConnectionEdited(ConnectionProfile before, ConnectionProfile after) {
+		if (before == null || after == null) {
+			return;
+		}
+		String oldName = before.name();
+		String newName = after.name();
+		boolean renamed = !oldName.equals(newName);
+		if (renamed) {
+			SessionStore.Session saved = savedSessions.remove(oldName);
+			if (saved != null) {
+				savedSessions.put(newName, saved);
+			}
+			AppExecutors.QUERIES.execute(() -> {
+				try {
+					savedQueryStore.renameConnection(oldName, newName);
+					historyStore.renameConnection(oldName, newName);
+				} catch (java.io.IOException ex) {
+					AppLogger.warning("Falha ao atualizar consultas/historico da conexao renomeada", ex);
+				}
+				SwingUtilities.invokeLater(() -> {
+					savedQueriesPanel.reload();
+					historyPanel.reload();
+				});
+			});
+		}
+		Conexao w = workspaces.get(oldName);
+		if (w != null) {
+			ConnectionProfile current = w.profile;
+			// Senha digitada ao conectar (nao salva no perfil) continua valendo.
+			ConnectionProfile applied = (!after.savePassword() && current != null && current.password() != null)
+					? after.withPassword(current.password())
+					: after;
+			boolean addressChanged = current != null && w.mgr.isConnected()
+					&& (!Objects.equals(current.host(), after.host()) || current.port() != after.port()
+							|| !Objects.equals(current.user(), after.user()) || current.provider() != after.provider());
+			if (renamed) {
+				workspaces.remove(oldName);
+				workspaces.put(newName, w);
+			}
+			w.updateProfile(applied);
+			if (w.ownPanel != null) {
+				int idx = connectionTabs.indexOfComponent(w.ownPanel);
+				if (idx >= 0) {
+					connectionTabs.setTitleAt(idx, connectionTabLabel(w));
+				}
+			}
+			refreshConnectionIndicators();
+			refreshConnectionTabDots();
+			if (addressChanged) {
+				statusBar.setText(" Endereco/usuario de \"" + newName
+						+ "\" alterado: desconecte e conecte de novo para usar os dados novos.");
+			} else {
+				statusBar.setText(" Conexao \"" + newName + "\" atualizada.");
+			}
+		}
+		scheduleSave();
+	}
+
 	// ---------- Lado esquerdo ----------
 
 	/**
@@ -2267,6 +2406,8 @@ public class MainWindow extends JFrame {
 			connectionsPopup.close();
 		}, this::disconnectFrom);
 		connectionsPanel.setOwnerWindow(this);
+		connectionsPanel.setOnProfileEdited(this::onConnectionEdited);
+		connectionsPanel.setOnChangePassword(this::changeConnectionPassword);
 		connectionsPanel.setRowHeight(scaledPx(resultRowHeightBasePx()));
 		// Tamanho do popup recalculado a cada abertura (ver #showConnectionsPopup),
 		// nao fixado aqui: precisa acompanhar zoom/modo compacto como o resto
@@ -3160,6 +3301,13 @@ public class MainWindow extends JFrame {
 				}
 			}
 		}
+		// Guarda as abas desta conexao ANTES de tira-la da lista viva (a
+		// confirmacao acima promete que elas voltam ao reconectar).
+		if (activeWorkspace == w) {
+			saveActiveTabs();
+		}
+		savedSessions.put(w.name, new SessionStore.Session(new ArrayList<>(w.tabs), w.selectedTab));
+		scheduleSave();
 		w.mgr.close();
 		workspaces.remove(w.name);
 		connectionTabs.remove(target);
@@ -3853,9 +4001,15 @@ public class MainWindow extends JFrame {
 			return;
 		}
 		saveActiveTabs();
-		Map<String, SessionStore.Session> sessions = new LinkedHashMap<>();
+		// Comeca pelas sessoes ja salvas: conexoes NAO abertas nesta execucao
+		// (ou fechadas pela aba) mantem suas abas. Antes so as conexoes abertas
+		// agora eram gravadas e as abas das outras sumiam do disco no primeiro
+		// salvamento automatico.
+		Map<String, SessionStore.Session> sessions = new LinkedHashMap<>(savedSessions);
 		for (Conexao w : workspaces.values()) {
-			sessions.put(w.name, new SessionStore.Session(new ArrayList<>(w.tabs), w.selectedTab));
+			SessionStore.Session current = new SessionStore.Session(new ArrayList<>(w.tabs), w.selectedTab);
+			sessions.put(w.name, current);
+			savedSessions.put(w.name, current);
 		}
 		try {
 			sessionStore.save(sessions);
@@ -4036,6 +4190,10 @@ public class MainWindow extends JFrame {
 			return;
 		}
 
+		if (!connectingNames.add(target.name())) {
+			statusBar.setText(" Ja conectando a " + target.name() + "...");
+			return;
+		}
 		setConnectingState(target.name(), target.environment());
 		connectionsPanel.setConnecting(target);
 		runButton.setEnabled(false);
@@ -4062,6 +4220,7 @@ public class MainWindow extends JFrame {
 
 			@Override
 			protected void done() {
+				connectingNames.remove(target.name());
 				try {
 					Object result = get();
 					if (existing == null) {
@@ -4105,8 +4264,38 @@ public class MainWindow extends JFrame {
 					}
 				} catch (Exception ex) {
 					connectionsPanel.setConnecting(null);
+					// Conexao nova que abriu mas falhou depois (ex.: esquema
+					// inexistente/sem permissao): fecha o pool dela, que nao
+					// fica guardado em lugar nenhum e manteria conexoes abertas
+					// no banco ate o app fechar.
+					if (existing == null) {
+						AppExecutors.QUERIES.execute(ws.mgr::close);
+					}
 					refreshConnectionIndicators();
-					showError("Falha ao conectar", ex);
+					refreshRunButtonState();
+					DatabaseDialect dialect = ws.mgr.dialect();
+					if (dialect.isPasswordExpired(ex)) {
+						// Senha expirada: em vez de so mostrar o erro, abre a troca
+						// e reconecta sozinho com a senha nova.
+						statusBar.setText(" A senha de \"" + target.name() + "\" expirou.");
+						SwingUtilities.invokeLater(() -> {
+							String fresh = askNewPassword(target, "A senha do usuario \"" + target.user()
+									+ "\" em \"" + target.name() + "\" expirou. Defina uma nova senha para continuar"
+									+ " — a IDE conecta em seguida.");
+							if (fresh != null) {
+								connectTo(target.withPassword(fresh), onConnected);
+							} else {
+								ensureScratchTabFallback();
+							}
+						});
+						return;
+					}
+					String hint = dialect.expiredPasswordHint();
+					if (hint != null && com.nureal.ide.dialeto.PasswordChangeCapability.looksLikeAuthFailure(ex)) {
+						showError("Falha ao conectar", new SQLException(rootMessage(ex) + "\n\n" + hint, ex));
+					} else {
+						showError("Falha ao conectar", ex);
+					}
 					statusBar.setText(" Falha ao conectar");
 					// Se isto veio do seletor de "nenhuma conexao aberta" (ver
 					// #promptConnectionSelection) e a conexao falhou, a tira de

@@ -105,6 +105,25 @@ public class PostgresDialect implements DatabaseDialect {
     }
 
     /** Ver javadoc da classe: {@code profile.schema()} e o DATABASE de conexao, nao um schema Postgres. */
+    // ---------- Troca da propria senha — ver PostgresPasswordChanger ----------
+
+    @Override
+    public boolean supportsOwnPasswordChange() {
+        return true;
+    }
+
+    @Override
+    public String expiredPasswordHint() {
+        return "No PostgreSQL, uma senha expirada (VALID UNTIL) aparece como \"password authentication failed\": "
+                + "o servidor nao deixa entrar nem para troca-la. Peca a um administrador para redefinir "
+                + "(ALTER ROLE usuario PASSWORD '...' VALID UNTIL 'infinity').";
+    }
+
+    @Override
+    public void changeOwnPassword(ConnectionProfile profile, String newPassword) throws java.sql.SQLException {
+        PostgresPasswordChanger.change(this, profile, newPassword);
+    }
+
     @Override
     public String buildJdbcUrl(ConnectionProfile profile) {
         String database = (profile.schema() == null || profile.schema().isBlank()) ? "postgres" : profile.schema();

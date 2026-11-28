@@ -68,6 +68,23 @@ public class MySqlDialect implements DatabaseDialect, SecurityCapability, AdminC
         return "com.mysql.cj.jdbc.Driver";
     }
 
+    // ---------- Troca da propria senha (inclusive expirada) — ver MySqlPasswordChanger ----------
+
+    @Override
+    public boolean supportsOwnPasswordChange() {
+        return true;
+    }
+
+    @Override
+    public boolean isPasswordExpired(Throwable error) {
+        return MySqlPasswordChanger.isPasswordExpired(error);
+    }
+
+    @Override
+    public void changeOwnPassword(ConnectionProfile profile, String newPassword) throws java.sql.SQLException {
+        MySqlPasswordChanger.change(this, profile, newPassword);
+    }
+
     @Override
     public String buildJdbcUrl(ConnectionProfile profile) {
 

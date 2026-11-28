@@ -511,7 +511,10 @@ public final class ResultsAreaController {
 	 */
 	private JComponent buildGridPanel(QueryResult r) {
 		ResultTableModel model = (ResultTableModel) r.model();
-		String schemaName = (owner.currentSchema() != null) ? owner.currentSchema().name() : null;
+		// Esquema de ONDE os dados vieram (nao o ativo agora): a grade e
+		// redesenhada ao trocar de aba/tema, e editar/inspecionar com o
+		// esquema ativo podia gravar na tabela de mesmo nome de OUTRO esquema.
+		String schemaName = resultSchema(model);
 		ResultGrid grid = new ResultGrid(model, owner.connectionManager(), schemaName, owner.tableMetadataCache(),
 				() -> exportResult(r), owner::scaledPx, owner.resultRowHeightBasePx());
 
@@ -763,7 +766,7 @@ public final class ResultsAreaController {
 		if (details == null) {
 			return; // ainda carregando; o callback acima tenta de novo quando terminar
 		}
-		EditableTarget target = buildEditableTarget(model, table, details);
+		EditableTarget target = buildEditableTarget(model, schemaName, table, details);
 		if (target == null) {
 			return; // sem PK conhecida presente no resultado
 		}
@@ -771,24 +774,60 @@ public final class ResultsAreaController {
 		onEnabled.run();
 	}
 
-	/** A UNICA tabela fisica de origem entre as colunas do resultado, ou {@code null} se houver mais de uma (JOIN) ou nenhuma. */
+	/**
+	 * Esquema de origem do resultado: o que o driver informa para as colunas
+	 * (se for um so), senao o esquema em que a consulta rodou, senao o ativo.
+	 */
+	private String resultSchema(ResultTableModel model) {
+		String fromColumns = null;
+		boolean mixed = false;
+		for (int c = 0; c < model.getColumnCount(); c++) {
+			String s = model.sourceSchema(c);
+			if (s == null || model.sourceTable(c) == null || model.sourceTable(c).isBlank()) {
+				continue;
+			}
+			if (fromColumns == null) {
+				fromColumns = s;
+			} else if (!fromColumns.equalsIgnoreCase(s)) {
+				mixed = true;
+			}
+		}
+		if (fromColumns != null && !mixed) {
+			return fromColumns;
+		}
+		if (model.originSchema() != null) {
+			return model.originSchema();
+		}
+		return (owner.currentSchema() != null) ? owner.currentSchema().name() : null;
+	}
+
+	/**
+	 * A UNICA tabela fisica de origem entre as colunas do resultado, ou
+	 * {@code null} se houver mais de uma (JOIN — inclusive duas tabelas de
+	 * MESMO nome em esquemas diferentes) ou nenhuma.
+	 */
 	private static String uniqueSourceTable(ResultTableModel model) {
 		String table = null;
+		String schema = null;
 		for (int c = 0; c < model.getColumnCount(); c++) {
 			String t = model.sourceTable(c);
 			if (t == null || t.isBlank()) {
 				continue;
 			}
+			String s = model.sourceSchema(c);
 			if (table == null) {
 				table = t;
-			} else if (!table.equalsIgnoreCase(t)) {
+				schema = s;
+			} else if (!table.equalsIgnoreCase(t)
+					|| (schema != null && s != null && !schema.equalsIgnoreCase(s))) {
 				return null;
 			}
 		}
 		return table;
 	}
 
-	private static EditableTarget buildEditableTarget(ResultTableModel model, String table, TableDetails details) {
+	private static EditableTarget buildEditableTarget(ResultTableModel model, String schema, String table,
+			TableDetails details) {
 		Set<String> pkNames = new HashSet<>();
 		for (ColumnDetail col : details.columns()) {
 			if ("PRI".equalsIgnoreCase(col.key())) {
@@ -819,7 +858,7 @@ public final class ResultsAreaController {
 			// VARIAS linhas de uma vez — melhor nao habilitar a edicao.
 			return null;
 		}
-		return new EditableTarget(table, pkModelColumns, editableColumns);
+		return new EditableTarget(schema, table, pkModelColumns, editableColumns);
 	}
 
 	/** Pede confirmacao e aplica tudo que esta pendente numa unica transacao (ver {@link GridEditController#apply}). */

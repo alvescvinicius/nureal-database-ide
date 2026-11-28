@@ -276,6 +276,7 @@ public final class SqlExecutionEngine {
 		Vector<String> names = new Vector<>();
 		Class<?>[] types = new Class<?>[cols];
 		String[] sourceTables = new String[cols];
+		String[] sourceSchemas = new String[cols];
 		String[] realColumnNames = new String[cols];
 		String[] sqlTypeNames = new String[cols];
 		ResultTableModel.ColumnJdbcMeta[] jdbcMeta = new ResultTableModel.ColumnJdbcMeta[cols];
@@ -293,6 +294,7 @@ public final class SqlExecutionEngine {
 				sourceTables[i - 1] = null;
 				realColumnNames[i - 1] = null;
 			}
+			sourceSchemas[i - 1] = sourceSchemaOf(md, i);
 			// Nome do tipo SQL real (ex.: "VARCHAR", "BIGINT", "JSON", "TIMESTAMP")
 			// — usado pelo RendererFactory para colorir/alinhar por tipo.
 			try {
@@ -302,7 +304,49 @@ public final class SqlExecutionEngine {
 			}
 			jdbcMeta[i - 1] = readJdbcMeta(md, i);
 		}
-		return new ResultTableModel(names, types, sourceTables, realColumnNames, sqlTypeNames, jdbcMeta);
+		ResultTableModel model = new ResultTableModel(names, types, sourceTables, realColumnNames, sqlTypeNames, jdbcMeta);
+		model.setSourceSchemas(sourceSchemas);
+		try {
+			model.setOriginSchema(currentSchemaOf(rs.getStatement() != null ? rs.getStatement().getConnection() : null));
+		} catch (SQLException ignore) {
+			// sem esquema de origem: quem usa cai no esquema ativo
+		}
+		return model;
+	}
+
+	/** Esquema (Postgres) ou banco (MySQL) da tabela de origem da coluna, se o driver informar. */
+	private static String sourceSchemaOf(java.sql.ResultSetMetaData md, int column) {
+		try {
+			String schema = md.getSchemaName(column);
+			if (schema != null && !schema.isBlank()) {
+				return schema;
+			}
+			String catalog = md.getCatalogName(column);
+			return (catalog != null && !catalog.isBlank()) ? catalog : null;
+		} catch (SQLException | RuntimeException ex) {
+			return null;
+		}
+	}
+
+	/** Esquema corrente da sessao: {@code getSchema} (Postgres) ou {@code getCatalog} (MySQL, ex.: depois de USE). */
+	static String currentSchemaOf(Connection conn) {
+		if (conn == null) {
+			return null;
+		}
+		try {
+			String schema = conn.getSchema();
+			if (schema != null && !schema.isBlank()) {
+				return schema;
+			}
+		} catch (SQLException | RuntimeException | AbstractMethodError ignore) {
+			// driver antigo sem getSchema
+		}
+		try {
+			String catalog = conn.getCatalog();
+			return (catalog != null && !catalog.isBlank()) ? catalog : null;
+		} catch (SQLException | RuntimeException ignore) {
+			return null;
+		}
 	}
 
 	/**

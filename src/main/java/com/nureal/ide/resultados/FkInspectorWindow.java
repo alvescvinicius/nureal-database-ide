@@ -257,7 +257,13 @@ public final class FkInspectorWindow {
                 values.add(text);
             }
         }
-        String sql = "SELECT * FROM " + dialect.quoteIdentifier(table)
+        // Tabela qualificada pelo esquema da grade de origem: nao depende do
+        // esquema padrao da conexao (sem isto: "No database selected" quando
+        // a conexao foi aberta sem esquema e ele foi escolhido depois).
+        String qualified = (schema != null && !schema.isBlank())
+                ? dialect.quoteIdentifier(schema) + "." + dialect.quoteIdentifier(table)
+                : dialect.quoteIdentifier(table);
+        String sql = "SELECT * FROM " + qualified
                 + (conditions.isEmpty() ? "" : " WHERE " + String.join(" AND ", conditions))
                 + " LIMIT " + LIMIT;
 

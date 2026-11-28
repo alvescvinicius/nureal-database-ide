@@ -1,9 +1,10 @@
 package com.nureal.ide.historico;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import com.nureal.ide.compartilhado.persistencia.ArquivoChaveValorUtil;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -62,7 +63,7 @@ public class ExecutionHistoryStore {
         if (!Files.exists(file)) {
             return out;
         }
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines = ArquivoSeguro.readLines(file);
 
         String id = null;
         String sql = null;
@@ -148,7 +149,7 @@ public class ExecutionHistoryStore {
             sb.append("summary=").append(e.resultSummary() == null ? "" : ArquivoChaveValorUtil.encode(e.resultSummary())).append('\n');
             sb.append('\n');
         }
-        Files.write(file, sb.toString().getBytes(StandardCharsets.UTF_8));
+        ArquivoSeguro.write(file, sb.toString());
     }
 
     /**
@@ -213,4 +214,28 @@ public class ExecutionHistoryStore {
         saveAll(all);
     }
 
+    /**
+     * Conexao renomeada: as execucoes dela passam a apontar para o nome novo
+     * (senao o filtro "desta conexao" do historico as perdia). Devolve
+     * quantas foram atualizadas.
+     */
+    public synchronized int renameConnection(String oldName, String newName) throws IOException {
+        if (oldName == null || newName == null || oldName.equals(newName)) {
+            return 0;
+        }
+        List<Entry> all = loadAll();
+        int changed = 0;
+        for (int i = 0; i < all.size(); i++) {
+            Entry e = all.get(i);
+            if (oldName.equals(e.connectionName())) {
+                all.set(i, new Entry(e.id(), e.sql(), newName, e.schema(), e.executedAt(), e.durationMs(),
+                        e.success(), e.resultSummary()));
+                changed++;
+            }
+        }
+        if (changed > 0) {
+            saveAll(all);
+        }
+        return changed;
+    }
 }

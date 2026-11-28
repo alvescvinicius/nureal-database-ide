@@ -22,8 +22,12 @@ import javax.swing.JTabbedPane;
  * proprias.
  */
 public final class Conexao {
-	final String name; // nome da conexao (ou SCRATCH)
-	public final ConnectionProfile profile; // null para a conexao sem conexao
+	// Nao-final: editar uma conexao ABERTA (nome, ambiente, endereco) atualiza
+	// o workspace na hora — ver MainWindow#onConnectionEdited. Antes ficavam
+	// congelados e, por exemplo, mudar o ambiente para PROD nao ligava a
+	// confirmacao de escrita ate reiniciar a IDE.
+	String name; // nome da conexao (ou SCRATCH)
+	public ConnectionProfile profile; // null para a conexao sem conexao
 	public final ConexaoAtivaPort mgr; // gerenciador JDBC proprio
 	public SchemaInfo schema; // esquema carregado (ou null)
 	public List<String> schemaList; // lista de esquemas (schema em branco)
@@ -97,6 +101,12 @@ public final class Conexao {
 		return name;
 	}
 
+	/** Aplica um perfil editado (o nome pode ter mudado). */
+	void updateProfile(ConnectionProfile edited) {
+		this.profile = edited;
+		this.name = edited.name();
+	}
+
 	ConnectionProfile profile() {
 		return profile;
 	}
@@ -114,6 +124,11 @@ public final class Conexao {
 		this.schema = schema;
 		if (schema != null) {
 			loadedSchemas.put(schema.name(), schema);
+		}
+		// A conexao principal (inspetor de FK, edicao na grade, metadados)
+		// passa a usar este esquema para SQL nao qualificado.
+		if (mgr != null && schema != null) {
+			mgr.setDefaultSchema(schema.name());
 		}
 	}
 

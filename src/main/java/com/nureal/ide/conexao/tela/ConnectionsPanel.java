@@ -1,5 +1,6 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.log.AppLogger;
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.janela.MainWindow;
 import com.nureal.ide.objetos.TreeHoverTracker;
@@ -62,6 +63,10 @@ public class ConnectionsPanel extends JPanel {
     private final DriverRegistry driverRegistry;
     private final Consumer<ConnectionProfile> connectAction;
     private final Consumer<ConnectionProfile> disconnectAction;
+    /** "Alterar senha..." do menu da conexao — tratado pela janela principal (ver {@link #setOnChangePassword}). */
+    private Consumer<ConnectionProfile> onChangePassword = p -> { };
+    /** Avisado depois de editar e gravar uma conexao: (antes, depois) — ver {@link #setOnProfileEdited}. */
+    private java.util.function.BiConsumer<ConnectionProfile, ConnectionProfile> onProfileEdited = (before, after) -> { };
     private final DefaultListModel<ConnectionProfile> model = new DefaultListModel<>();
     private final JList<ConnectionProfile> list = new JList<>(model);
     private final NSearchField search = new NSearchField("Buscar por nome, host ou schema...");
@@ -346,6 +351,10 @@ public class ConnectionsPanel extends JPanel {
         JMenuItem duplicate = new JMenuItem("Duplicar");
         duplicate.setIcon(Icons.get(IconType.COPY, 15, GridTheme.HEADER_FOREGROUND));
         duplicate.addActionListener(a -> onDuplicate());
+        JMenuItem changePassword = new JMenuItem("Alterar senha...");
+        changePassword.setIcon(Icons.get(IconType.USERS, 15, GridTheme.HEADER_FOREGROUND));
+        changePassword.setEnabled(selected != null && driverRegistry.driverFor(selected.provider()).supportsOwnPasswordChange());
+        changePassword.addActionListener(a -> onChangePassword.accept(selected));
         JMenuItem delete = new JMenuItem("Excluir");
         delete.setIcon(Icons.get(IconType.DELETE, 15, GridTheme.HEADER_FOREGROUND));
         delete.addActionListener(a -> onDelete());
@@ -354,6 +363,7 @@ public class ConnectionsPanel extends JPanel {
         menu.addSeparator();
         menu.add(edit);
         menu.add(duplicate);
+        menu.add(changePassword);
         menu.add(delete);
         menu.show(list, point.x, point.y);
     }
@@ -387,8 +397,11 @@ public class ConnectionsPanel extends JPanel {
             all = new ArrayList<>();
             // Centraliza na JANELA (nao neste painel, que fica na lateral) —
             // ver DialogUtil.
+            AppLogger.warning("Falha ao ler as conexoes salvas", e);
             JOptionPane.showMessageDialog(dialogOwner(),
-                    "Nao foi possivel ler as conexoes:\n" + e.getMessage(),
+                    "Nao foi possivel ler as conexoes:\n" + e.getMessage()
+                            + "\n\nNada foi apagado: o arquivo atual sera preservado com outro nome"
+                            + "\nna pasta ~/.nureal-ide antes de qualquer conexao nova ser gravada.",
                     "Conexoes", JOptionPane.WARNING_MESSAGE);
         }
         applyFilter();
@@ -537,6 +550,46 @@ public class ConnectionsPanel extends JPanel {
      * de editar da pilula de conexao, no centro da barra de ferramentas).
      * Nome desconhecido: nao faz nada.
      */
+    public void setOnChangePassword(Consumer<ConnectionProfile> callback) {
+        this.onChangePassword = (callback != null) ? callback : p -> { };
+    }
+
+    /**
+     * Senha trocada no banco: se esta conexao GUARDA a senha, grava a nova
+     * (senao, na proxima conexao a IDE tentaria a antiga e falharia).
+     */
+    public void updateSavedPassword(String name, String newPassword) {
+        for (int i = 0; i < all.size(); i++) {
+            ConnectionProfile p = all.get(i);
+            if (p.name().equals(name) && p.savePassword()) {
+                ConnectionProfile updated = p.withPassword(newPassword);
+                all.set(i, updated);
+                persist();
+                applyFilter();
+                return;
+            }
+        }
+    }
+
+    /** Perfil salvo com este nome, ou {@code null}. */
+    public ConnectionProfile savedProfile(String name) {
+        for (ConnectionProfile p : all) {
+            if (p.name().equals(name)) {
+                return p;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Chamado depois que uma conexao e editada e gravada, com o perfil antigo
+     * e o novo — a janela principal usa para atualizar uma conexao que ja
+     * esta ABERTA (ambiente, nome, abas, historico).
+     */
+    public void setOnProfileEdited(java.util.function.BiConsumer<ConnectionProfile, ConnectionProfile> callback) {
+        this.onProfileEdited = (callback != null) ? callback : (before, after) -> { };
+    }
+
     public void editConnection(String name) {
         if (name == null) {
             return;
@@ -563,6 +616,7 @@ public class ConnectionsPanel extends JPanel {
             persist();
             applyFilter();
             list.setSelectedValue(edited, true);
+            onProfileEdited.accept(selected, edited);
         }
     }
 

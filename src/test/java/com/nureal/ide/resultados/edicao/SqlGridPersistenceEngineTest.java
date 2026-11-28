@@ -76,6 +76,23 @@ class SqlGridPersistenceEngineTest {
 	}
 
 	@Test
+	void gravacaoQualificaPeloEsquemaDeOrigemDosDados() throws Exception {
+		// Os dados vieram de app_prod: mesmo que o esquema ativo agora seja
+		// outro, o DELETE tem de ir para app_prod.clientes.
+		ResultTableModel model = model("id", "nome");
+		model.addRow(new Object[] { 7, "Bia" });
+		EditableTarget target = new EditableTarget("app_prod", "clientes", List.of(0), List.of(0, 1));
+		Map<Integer, Object[]> originalRow = new HashMap<>();
+		originalRow.put(0, new Object[] { 7, "Bia" });
+		List<String> executedSql = new ArrayList<>();
+		Connection conn = fakeConnection(executedSql, new LinkedHashMap<>(), null, false);
+
+		SqlGridPersistenceEngine.apply(conn, dialect, target, model, Set.of(0), Set.of(), Map.of(), originalRow);
+
+		assertEquals("DELETE FROM `app_prod`.`clientes` WHERE `id` = ?", executedSql.get(0));
+	}
+
+	@Test
 	void excluiLinhaExistenteUsandoValorOriginalDaPkComoAncoraDoWhere() throws Exception {
 		ResultTableModel model = model("id", "nome");
 		model.addRow(new Object[] { 7, "Bia" });

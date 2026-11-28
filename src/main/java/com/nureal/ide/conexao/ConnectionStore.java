@@ -1,12 +1,13 @@
 package com.nureal.ide.conexao;
 import com.nureal.ide.dialeto.ProviderType;
 
+import com.nureal.ide.compartilhado.log.AppLogger;
 import com.nureal.ide.compartilhado.persistencia.ArquivoChaveValorUtil;
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
 import com.nureal.ide.compartilhado.seguranca.CredentialCipher;
 import com.nureal.ide.compartilhado.seguranca.LocalVault;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -62,13 +63,37 @@ public class ConnectionStore implements ConnectionRepository {
         return file;
     }
 
-    /** Le as conexoes (cifradas ou, se ainda no formato antigo, migra ao salvar). Vazio se nao existir. */
+    /**
+     * Le as conexoes (cifradas ou, se ainda no formato antigo, migra ao
+     * salvar). Vazio se nao existir. Se o arquivo principal nao puder ser
+     * lido/decifrado, recupera em silencio a ultima copia boa
+     * ({@code connections.conf.bak}, ver {@link #save}); so falha se nem ela
+     * servir.
+     */
     @Override
     public List<ConnectionProfile> load() throws IOException {
-        if (!Files.exists(file)) {
+        try {
+            return read(file, true);
+        } catch (IOException primary) {
+            Path bak = ArquivoSeguro.backupOf(file);
+            if (Files.exists(bak)) {
+                try {
+                    List<ConnectionProfile> recovered = read(bak, false);
+                    AppLogger.warning("Conexoes recuperadas da copia de seguranca " + bak, primary);
+                    return recovered;
+                } catch (IOException ignored) {
+                    // a copia tambem nao serve: reporta o erro original
+                }
+            }
+            throw primary;
+        }
+    }
+
+    private List<ConnectionProfile> read(Path source, boolean migrateLegacy) throws IOException {
+        if (!Files.exists(source)) {
             return new ArrayList<>();
         }
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines = ArquivoSeguro.readLines(source);
         if (!lines.isEmpty() && ENCRYPTED_MAGIC.equals(lines.get(0).trim())) {
             String cipherText = lines.size() > 1 ? lines.get(1).trim() : "";
             if (cipherText.isEmpty()) {
@@ -77,29 +102,33 @@ public class ConnectionStore implements ConnectionRepository {
             try {
                 String plain = vault.decrypt(cipherText);
                 return parseBlocks(plain);
-            } catch (GeneralSecurityException ex) {
+            } catch (GeneralSecurityException | RuntimeException ex) {
                 throw new IOException("Nao foi possivel decifrar as conexoes salvas "
                         + "(chave local ausente, trocada ou arquivo corrompido).", ex);
             }
         }
         // Formato antigo (texto puro): migra para cifrado.
         List<ConnectionProfile> legacy = parseBlocks(String.join("\n", lines));
-        try {
-            save(legacy);
-        } catch (IOException ignore) {
-            // Se a migracao falhar agora, tenta de novo no proximo save() explicito.
+        if (migrateLegacy) {
+            try {
+                save(legacy);
+            } catch (IOException ignore) {
+                // Se a migracao falhar agora, tenta de novo no proximo save() explicito.
+            }
         }
         return legacy;
     }
 
-    /** Grava todas as conexoes cifradas, criando a pasta se necessario. */
+    /**
+     * Grava todas as conexoes cifradas, de forma atomica (ver
+     * {@link ArquivoSeguro#write}). Antes de substituir o arquivo atual:
+     * se ele e legivel, vira a copia rotativa {@code .bak}; se NAO e (chave
+     * perdida, arquivo corrompido), e preservado com outro nome — antes, uma
+     * conexao nova cadastrada depois de uma falha de leitura sobrescrevia
+     * todas as conexoes antigas para sempre.
+     */
     @Override
     public void save(List<ConnectionProfile> connections) throws IOException {
-        Path parent = file.getParent();
-        if (parent != null) {
-            Files.createDirectories(parent);
-        }
-
         StringBuilder sb = new StringBuilder();
         for (ConnectionProfile c : connections) {
             sb.append(RECORD_HEADER).append('\n');
@@ -117,12 +146,40 @@ public class ConnectionStore implements ConnectionRepository {
             sb.append('\n');
         }
 
+        String out;
         try {
             String cipherText = vault.encrypt(sb.toString());
-            String out = ENCRYPTED_MAGIC + "\n" + cipherText + "\n";
-            Files.write(file, out.getBytes(StandardCharsets.UTF_8));
+            out = ENCRYPTED_MAGIC + "\n" + cipherText + "\n";
         } catch (GeneralSecurityException ex) {
             throw new IOException("Falha ao cifrar as conexoes: " + ex.getMessage(), ex);
+        }
+        if (Files.exists(file)) {
+            boolean readable;
+            try {
+                read(file, false);
+                readable = true;
+            } catch (IOException | RuntimeException ex) {
+                readable = false;
+            }
+            if (readable) {
+                // So o formato CIFRADO vira .bak: o formato antigo tinha as
+                // senhas em texto puro, e nao deve sobrar copia dele.
+                if (isEncrypted(file)) {
+                    ArquivoSeguro.keepBackup(file);
+                }
+            } else {
+                ArquivoSeguro.preserve(file, "ilegivel");
+            }
+        }
+        ArquivoSeguro.write(file, out);
+    }
+
+    private static boolean isEncrypted(Path source) {
+        try {
+            List<String> lines = ArquivoSeguro.readLines(source);
+            return !lines.isEmpty() && ENCRYPTED_MAGIC.equals(lines.get(0).trim());
+        } catch (IOException ex) {
+            return false;
         }
     }
 

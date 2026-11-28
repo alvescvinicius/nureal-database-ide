@@ -1,8 +1,9 @@
 package com.nureal.ide.resultados.grade;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import java.io.IOException;
 import java.io.UncheckedIOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -110,7 +111,7 @@ final class GridPreferences {
         if (!Files.exists(FILE)) {
             return sections;
         }
-        List<String> raw = Files.readAllLines(FILE, StandardCharsets.UTF_8);
+        List<String> raw = ArquivoSeguro.readLines(FILE);
         String current = null;
         for (String line : raw) {
             String trimmed = line.trim();
@@ -141,6 +142,6 @@ final class GridPreferences {
             }
             sb.append('\n');
         }
-        Files.write(FILE, sb.toString().getBytes(StandardCharsets.UTF_8));
+        ArquivoSeguro.write(FILE, sb.toString());
     }
 }

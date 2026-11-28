@@ -1,9 +1,10 @@
 package com.nureal.ide.historico;
 
+import com.nureal.ide.compartilhado.persistencia.ArquivoSeguro;
+
 import com.nureal.ide.compartilhado.persistencia.ArquivoChaveValorUtil;
 
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
@@ -63,7 +64,7 @@ public class SessionStore {
             return result;
         }
 
-        List<String> lines = Files.readAllLines(file, StandardCharsets.UTF_8);
+        List<String> lines = ArquivoSeguro.readLines(file);
         String connName = null;
         int selected = 0;
         List<Tab> tabs = new ArrayList<>();
@@ -187,19 +188,7 @@ public class SessionStore {
             sb.append('\n');
         }
 
-        Path tmp = (parent != null) ? parent.resolve(FILE_NAME + ".tmp") : Paths.get(FILE_NAME + ".tmp");
-        Files.write(tmp, sb.toString().getBytes(StandardCharsets.UTF_8));
-        try {
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
-        } catch (java.nio.file.AtomicMoveNotSupportedException ex) {
-            // Alguns sistemas de arquivos (raro, mas existe) nao suportam
-            // troca atomica mesmo dentro da MESMA pasta — nao-atomico ainda e
-            // estritamente melhor que escrever direto em cima do arquivo
-            // real (janela de corrupcao bem menor: so o "move" em si, nao o
-            // tempo INTEIRO de montar e escrever a string).
-            Files.move(tmp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-        }
+        ArquivoSeguro.write(file, sb.toString());
     }
 
     private static String nullToEmpty(String s) {

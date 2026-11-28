@@ -56,6 +56,25 @@ public interface ConexaoAtivaPort extends AutoCloseable {
 
     DatabaseDialect dialect();
 
+    /**
+     * Esquema em uso na interface (arvore de objetos, inspetor de FK, edicao
+     * na grade). A conexao principal passa a usa-lo como padrao, para que SQL
+     * nao qualificado ({@code SELECT * FROM users}) funcione mesmo quando a
+     * conexao foi aberta sem esquema — antes dava "No database selected".
+     */
+    default void setDefaultSchema(String schema) {
+        // implementacoes sem conexao principal nao precisam fazer nada
+    }
+
+    /**
+     * A senha do usuario foi trocada com a conexao aberta: as PROXIMAS
+     * conexoes do pool passam a usar a senha nova (as ja abertas continuam
+     * validas). Sem isto, o pool tentaria reconectar com a senha antiga.
+     */
+    default void updatePassword(String newPassword) {
+        // implementacoes sem pool nao precisam fazer nada
+    }
+
     /** Perfil usado na ultima chamada a {@link #open}, ou {@code null} se nunca conectado. */
     ConnectionProfile profile();
 
