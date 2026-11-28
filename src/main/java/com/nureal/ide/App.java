@@ -1,5 +1,6 @@
 package com.nureal.ide;
 
+import com.nureal.ide.compartilhado.designsystem.ThemeManager;
 import java.awt.AWTEvent;
 import java.awt.Component;
 import java.awt.Cursor;
@@ -20,18 +21,16 @@ import javax.swing.UIManager;
 import org.fife.ui.rsyntaxtextarea.SyntaxConstants;
 import org.fife.ui.rsyntaxtextarea.folding.FoldParserManager;
 
-import com.formdev.flatlaf.FlatDarkLaf;
 import com.formdev.flatlaf.FlatLaf;
-import com.nureal.ide.app.ComposicaoRaiz;
-import com.nureal.ide.core.log.AppLogger;
-import com.nureal.ide.ui.MainWindow;
-import com.nureal.ide.ui.SqlFoldParser;
+import com.nureal.ide.inicializacao.ComposicaoRaiz;
+import com.nureal.ide.compartilhado.log.AppLogger;
+import com.nureal.ide.janela.MainWindow;
+import com.nureal.ide.editor.SqlFoldParser;
 
 /**
  * Ponto de entrada da Nureal Database IDE.
- * Aplica o tema FlatLaf (ESCURO por padrao — pedido explicito do usuario;
- * era claro por padrao antes) com as customizacoes da marca e uma fonte de
- * interface moderna.
+ * Aplica o tema salvo (ESCURO por padrao — ver {@link ThemeManager}) com as
+ * customizacoes da marca e uma fonte de interface moderna.
  */
 public class App {
 
@@ -43,7 +42,9 @@ public class App {
 
         // Fonte de interface moderna (definida ANTES do setup para ser aplicada)
         UIManager.put("defaultFont", pickUiFont(12));
-        FlatDarkLaf.setup();
+        // Tema salvo pelo usuario (ver ThemeManager/AppTheme); sem escolha
+        // salva, o escuro padrao de sempre.
+        ThemeManager.installSaved();
 
         // Barra de titulo customizada (icone da marca + min/max/fechar no
         // mesmo estilo do resto da UI, claro/escuro seguindo o tema) em vez
@@ -65,8 +66,7 @@ public class App {
         installHandCursorOnButtons();
 
         // Composition root: constroi as implementacoes concretas de
-        // infraestrutura dos modulos ANTES de MainWindow existir (ver
-        // .specs/13-composition-root-e-bootstrap.md) — MainWindow so recebe
+        // infraestrutura dos modulos ANTES de MainWindow existir — MainWindow so recebe
         // os objetos prontos, nunca os constroi sozinha.
         ComposicaoRaiz raiz = new ComposicaoRaiz();
         SwingUtilities.invokeLater(() -> new MainWindow(raiz).setVisible(true));

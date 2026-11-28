@@ -1,14 +1,12 @@
 package com.nureal.ide.compartilhado.seguranca;
-import com.nureal.ide.modulos.conexoes.infraestrutura.ConnectionStore;
 
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 
 /**
  * Contrato de cifragem/decifragem de texto sensivel (senhas de conexao,
- * chaves de API) — extraido de {@link LocalVault} (ver
- * .specs/03-modulo-conexoes-e-seguranca.md, regra 1) para que
- * {@code ConnectionStore}/{@code AiCredentialsStore} dependam de "algo que
+ * chaves de API) — extraido de {@link LocalVault} para que
+ * {@code ConnectionStore} dependa de "algo que
  * cifra e decifra", nao especificamente de AES-256/GCM em arquivo local.
  * {@link LocalVault} continua sendo, por enquanto, a unica implementacao.
  */

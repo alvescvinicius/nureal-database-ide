@@ -17,7 +17,7 @@ import java.util.EnumSet;
 import java.util.Set;
 import java.nio.file.attribute.PosixFilePermission;
 
-import com.nureal.ide.core.log.AppLogger;
+import com.nureal.ide.compartilhado.log.AppLogger;
 
 /**
  * Cofre local: gera (no primeiro uso) e guarda uma chave AES-256 propria
@@ -94,11 +94,6 @@ public final class LocalVault implements CredentialCipher {
         cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH_BITS, iv));
         byte[] plain = cipher.doFinal(cipherText);
         return new String(plain, StandardCharsets.UTF_8);
-    }
-
-    /** Verdadeiro se ja existe uma chave gravada nesta maquina/perfil. */
-    public boolean keyExists() {
-        return Files.exists(keyFile);
     }
 
     private synchronized SecretKey loadOrCreateKey() throws IOException, GeneralSecurityException {

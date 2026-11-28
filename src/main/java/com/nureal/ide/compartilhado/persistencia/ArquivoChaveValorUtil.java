@@ -6,12 +6,11 @@ import java.util.Base64;
 /**
  * Utilitarios repetidos em todas as stores de arquivo plano do projeto
  * ({@code ConnectionStore}, {@code ExecutionHistoryStore},
- * {@code SavedQueryStore}, {@code SessionStore}, {@code ChatHistoryStore}):
+ * {@code SavedQueryStore}, {@code SessionStore}):
  * cada uma reimplementava, de forma identica, a mesma cifragem Base64 de
  * campo (para preservar quebras de linha dentro do formato {@code chave=valor})
  * e o mesmo parse tolerante a erro de numeros. Extraido para
- * {@code compartilhado} por atender com folga a regra dos tres usos (ver
- * .specs/08-modulo-historico-consultas-sessao.md, regra 1) — nenhuma mudanca
+ * {@code compartilhado} por atender com folga a regra dos tres usos — nenhuma mudanca
  * de formato de arquivo, os bytes gerados sao identicos aos de antes.
  */
 public final class ArquivoChaveValorUtil {

@@ -15,7 +15,7 @@ import com.formdev.flatlaf.FlatLaf;
  * {@code GridTheme} de uma rodada de refinamento visual anterior, com
  * valores DIFERENTES dos que este arquivo inventou) — exatamente o tipo de
  * "dois estilos para o mesmo componente" que o NDS existe pra eliminar.
- * Corrigido: {@code ui.components} agora consome {@link Spacing}/
+ * Corrigido: os componentes N* agora consomem {@link Spacing}/
  * {@link GridTheme} diretamente (pacote FILHO consumindo o pai, nunca o
  * contrario), unica fonte de verdade pra qualquer tela, nova ou antiga.
  */
@@ -42,16 +42,8 @@ public final class NTheme {
             case ERROR -> GridTheme.ACCENT_ERROR;
             case WARNING -> GridTheme.ACCENT_WARNING;
             case INFO -> GridTheme.ACCENT_INFO;
-            case SQL -> GridTheme.ACCENT_SQL;
-            case TOOL -> GridTheme.ACCENT_TOOL;
             case NEUTRAL -> GridTheme.MUTED_TEXT;
         };
-    }
-
-    /** Versao translucida de {@link #accentColor} — fundo de {@code NBadge}, nunca a cor solida (reservada pro texto/destaque). */
-    public static Color accentBackground(NAccent accent) {
-        Color base = accentColor(accent);
-        return new Color(base.getRed(), base.getGreen(), base.getBlue(), 40);
     }
 
     /**

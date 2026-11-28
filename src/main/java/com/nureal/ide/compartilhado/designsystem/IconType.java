@@ -6,7 +6,7 @@ package com.nureal.ide.compartilhado.designsystem;
  * para acoes positivas, amarelo so para estados, vermelho so para erro; o
  * resto e neutro/estrutural).
  */
-enum IconRole { NEUTRAL, POSITIVE, WARNING, NEGATIVE }
+enum IconRole { NEUTRAL, POSITIVE, NEGATIVE }
 
 /**
  * Catalogo de todos os icones da aplicacao, por CONCEITO — nunca por forma
@@ -20,18 +20,17 @@ public enum IconType {
 
     // Acoes de arquivo/edicao genericas
     NEW(IconRole.NEUTRAL),
-    OPEN(IconRole.NEUTRAL),
     SAVE(IconRole.NEUTRAL),
     EDIT(IconRole.NEUTRAL),
     DELETE(IconRole.NEGATIVE),
     COPY(IconRole.NEUTRAL),
-    PASTE(IconRole.NEUTRAL),
     CLOSE(IconRole.NEUTRAL),
     FAVORITE(IconRole.NEUTRAL),
 
     // Execucao de SQL
     RUN(IconRole.POSITIVE),
-    STOP(IconRole.NEUTRAL),
+    STOP(IconRole.NEGATIVE), // "Executar" vira "Parar" durante a execucao
+    PLAN(IconRole.NEUTRAL), // plano de execucao (EXPLAIN)
     FORMAT(IconRole.NEUTRAL),
     SEARCH(IconRole.NEUTRAL),
     FILTER(IconRole.NEUTRAL),
@@ -41,36 +40,25 @@ public enum IconType {
 
     // Objetos de banco de dados (arvore de objetos)
     DATABASE(IconRole.NEUTRAL),
-    SCHEMA(IconRole.NEUTRAL),
     TABLE(IconRole.NEUTRAL),
     VIEW(IconRole.NEUTRAL),
     FUNCTION(IconRole.NEUTRAL),
     PROCEDURE(IconRole.NEUTRAL),
     TRIGGER(IconRole.NEUTRAL),
-    COLUMN(IconRole.NEUTRAL),
-    INDEX(IconRole.NEUTRAL),
-    PRIMARY_KEY(IconRole.NEUTRAL),
     FOREIGN_KEY(IconRole.NEUTRAL),
 
     // Dados / IO
     EXPORT(IconRole.NEUTRAL),
     BACKUP(IconRole.NEUTRAL),
 
-    // Ferramentas de servidor (sidebar unificada, ver Fase 3 do AI-CHAT-MASTER-PLAN.md)
+    // Ferramentas de servidor (sidebar unificada)
     USERS(IconRole.NEUTRAL),
-    MONITOR(IconRole.NEUTRAL),
 
     // Sistema / feedback
     SETTINGS(IconRole.NEUTRAL),
-    HELP(IconRole.NEUTRAL),
     INFO(IconRole.NEUTRAL),
-    WARNING(IconRole.WARNING),
-    SUCCESS(IconRole.POSITIVE),
     ERROR(IconRole.NEGATIVE),
     REFRESH(IconRole.NEUTRAL),
-
-    // IA / chat
-    CHAT(IconRole.NEUTRAL),
 
     // Conexao
     CONNECTION(IconRole.POSITIVE),
@@ -80,6 +68,10 @@ public enum IconType {
 
     // Layout / navegacao da janela
     PANEL_LEFT(IconRole.NEUTRAL),
+    DOCK(IconRole.NEUTRAL), // painel lateral acoplado (ver SidePanelHost)
+    FLOAT(IconRole.NEUTRAL), // painel lateral flutuante sobre o editor
+    OPEN_WINDOW(IconRole.NEUTRAL), // painel lateral em janela separada
+    TOOLS(IconRole.NEUTRAL), // menu "Ferramentas" do rail
     PANEL_BOTTOM(IconRole.NEUTRAL),
     CHEVRON_LEFT(IconRole.NEUTRAL),
     CHEVRON_RIGHT(IconRole.NEUTRAL),

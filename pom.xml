@@ -148,7 +148,7 @@
                                     <manifestEntries>
                                         <Main-Class>${exec.mainClass}</Main-Class>
                                         <!-- Implementation-Version: unica forma da app saber sua PROPRIA
-                                             versao em runtime (ver com.nureal.ide.core.update.AppVersion) —
+                                             versao em runtime (ver com.nureal.ide.atualizacao.AppVersion) —
                                              o pom.xml so existe em tempo de build. O workflow de release
                                              (.github/workflows/release.yml) roda "versions:set" com a
                                              versao derivada da tag do Git ANTES de empacotar, entao esta

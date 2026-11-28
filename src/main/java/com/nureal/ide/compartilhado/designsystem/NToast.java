@@ -88,17 +88,6 @@ public final class NToast {
     }
 
     /**
-     * Liga o toast a {@code messageSource}: toda vez que o texto dele mudar
-     * (e nao estiver em branco), mostra a bolha por alguns segundos. Reusa o
-     * glass pane da janela ({@link JFrame#setGlassPane}) — so fica visivel
-     * enquanto a bolha esta na tela, entao nunca intercepta clique nenhum do
-     * resto da janela fora dessa janela de tempo.
-     */
-    public static NToast attach(JFrame frame, JLabel messageSource) {
-        return attach(frame, messageSource, null);
-    }
-
-    /**
      * Igual a {@link #attach(JFrame, JLabel)}, mas centralizando a bolha
      * dentro de {@code anchor} (ex.: a area de resultados) em vez do canto
      * inferior da janela inteira — ver javadoc de {@link #anchor}.

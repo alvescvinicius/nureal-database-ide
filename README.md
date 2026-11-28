@@ -2,7 +2,7 @@
 
 IDE para desenvolvedores de banco de dados. Desktop, multiplataforma (Windows, macOS e
 Linux — ver [Compatibilidade multiplataforma](#compatibilidade-multiplataforma)),
-começando por **MySQL** e evoluindo para multi-banco. Foco principal: **autocomplete
+com suporte a **MySQL**, **PostgreSQL** e **SQLite**. Foco principal: **autocomplete
 ultrarrápido** ao editar SQL.
 
 ## Status: protótipo em evolução (v0.4)
@@ -13,7 +13,7 @@ O que já funciona:
   usuário, listadas no painel esquerdo. Duplo-clique conecta. Nova/Editar/Excluir,
   com botão **"Testar conexão"** no formulário para validar host/porta/usuário/senha
   antes de salvar (sem precisar sair do formulário e conectar de verdade primeiro)
-- Conexão MySQL com senha opcional (salva cifrada ou solicitada ao conectar)
+- Conexão MySQL, PostgreSQL ou SQLite, com senha opcional (salva cifrada ou solicitada ao conectar)
 - Leitura da estrutura do banco em **uma única consulta** ao `information_schema`
 - Cache de metadados em memória (autocomplete nunca consulta o banco ao digitar)
 - **Autocomplete sensível ao contexto do cursor**:
@@ -21,8 +21,15 @@ O que já funciona:
   - após `alias.` ou `tabela.` → sugere as colunas daquela tabela (resolve o alias)
   - demais posições → palavras-chave + tabelas + colunas
 - Editor SQL com syntax highlighting; execução com F5; resultados em grade
-- **Formatador de SQL** (Ctrl+Shift+F) com 3 presets de estilo (RIVER, STANDARD,
-  COMMA_FIRST), caixa de palavra-chave configurável e **regra da maioria para
+- **10 temas** (Configurações → Aparência → Tema, ou Ctrl+Shift+P "Tema:"), do mais
+  confortável ao mais clássico: escuros Grafite suave, Nord, Gruvbox, Escuro padrão,
+  One Dark e Solarized; claros Névoa, Papel (sépia), Claro padrão e Solarized. Cada
+  tema pinta janela, grade e editor com a mesma paleta (contraste mínimo WCAG AA no
+  código) e a escolha fica salva em `~/.nureal-ide/theme.conf`.
+- **Formatador de SQL** (Ctrl+Shift+F) com 6 estilos, do mais compacto ao mais
+  clássico (Compacto, Uma cláusula por linha, Padrão, Vírgula no início,
+  Tabulado e Rio), caixa de palavra-chave (MAIÚSCULAS / minúsculas / como
+  digitado), recuo de 2 ou 4 espaços e **regra da maioria para
   caixa de alias**: conta quantos alias de tabela/coluna o usuário escreveu
   maiúsculo vs. minúsculo e normaliza todos (definição + toda referência
   `alias.coluna`) para a maioria — protege contra o MySQL enxergar `p` e `P`
@@ -61,11 +68,23 @@ O que já funciona:
   sem WHERE, DROP, TRUNCATE, ALTER/CREATE/RENAME)
 - **Exportação dos resultados para Excel** (.xlsx, via Apache POI/SXSSF)
 - Browser de objetos (árvore de tabelas/colunas)
-- **Chat com IA (Ollama local)**: janela não-modal (ícone de balão de fala na barra de
-  ferramentas) com streaming, histórico persistente por conversa e tool-calling (a IA
-  pode listar tabelas/descrever colunas do banco conectado). Requer um Ollama já
-  instalado e rodando (`ollama serve`) na máquina do usuário — configurável em ⚙ dentro
-  da janela do chat (Base URL, modelo, temperatura, streaming).
+- **Ambiente da conexão** (Desenvolvimento, Homologação, Produção) no cadastro: selo
+  colorido no cartão de conexão e aba da conexão em vermelho em produção; em **Produção**,
+  qualquer escrita (INSERT/UPDATE/DELETE/DDL/CALL/GRANT...) pede confirmação extra.
+  Conexões antigas recebem o ambiente deduzido do nome ("prod" → Produção)
+- **Barra superior**: `Executar ▾` (instrução sob o cursor com `Ctrl+Shift+Enter`, script
+  inteiro), que vira **Parar** durante a execução (`Esc` também cancela); `Formatar ▾`;
+  **Plano** de execução (`Ctrl+Shift+E`); `Salvar ▾` (`Ctrl+Shift+S` salva como nova);
+  cartão de contexto com ambiente, conexão e **seletor de esquema**
+- **Paleta de comandos** (`Ctrl+Shift+P`): busca qualquer ação ou objeto do esquema pelo
+  nome (sem diferenciar maiúsculas nem acentos)
+- **Painel lateral acoplável** (Objetos, SQLs abertos, Favoritos, Histórico): fixado ao
+  lado do editor com largura ajustável, flutuante sobre o editor ou em janela separada
+  (botões no cabeçalho do painel); clicar no item ativo do rail recolhe. Atalhos:
+  `Ctrl+B` mostra/recolhe, `Ctrl+1`…`Ctrl+4` abrem cada seção, `Ctrl+Shift+B` esconde
+  rail e painel. O item **Ferramentas** (rodapé do rail) reúne backup, usuários, monitor,
+  status do servidor e eventos — desabilitados, com o motivo, quando o banco conectado não
+  oferece o recurso
 
 ## Onde as conexões são salvas
 
@@ -80,19 +99,46 @@ O que já funciona:
 > quem tiver acesso total ao perfil do usuário pode, em teoria, achar a chave.
 > Próximo passo: mover a guarda da chave para o Windows Credential Manager (via DPAPI).
 
-## Arquitetura
+## Estrutura do código
+
+As pastas seguem o que o app faz, na ordem do dia do analista: conectar,
+escrever SQL, executar, ler o resultado, navegar pelos objetos. O nome da
+pasta diz o assunto; o nome da classe diz o papel.
 
 ```
-ui/                  Swing: janela, painel de conexões, diálogos
-core/
-  connection/        ConnectionManager + ConnectionProfile + ConnectionStore (persistência)
-  dialect/           DatabaseDialect (interface) + MySqlDialect
-  metadata/          MetadataService (lê) + MetadataCache (guarda) + model/
-  autocomplete/      CaretContextResolver (contexto do cursor) + SqlCompletionProvider
+src/main/java/com/nureal/ide/
+  App.java              ponto de entrada
+  inicializacao/        monta os objetos do app uma vez (ComposicaoRaiz)
+  janela/               janela principal: abas, layout, barra lateral
+  conexao/              conectar, testar, pool, sessão de cada terminal, reconexão
+    tela/               painel de conexões, formulário, card da conexão ativa
+  dialeto/              contrato por banco (DatabaseDialect) e registro de drivers
+    mysql/ postgresql/ sqlite/
+  editor/               editor SQL: realce, dobras, desfazer, índice de instruções
+    autocompletar/      sugestões pelo contexto do cursor
+    formatacao/         formatador SQL e preferências
+  execucao/             rodar scripts: divisão por dialeto, motor, risco, plano
+  resultados/           área de resultados, inspetor de FK, visualizador de célula
+    grade/              tabela de resultados: cabeçalho, seleção, cópia, menus
+    celulas/            exibição por tipo (número, data, binário...)
+    filtros/            filtro inteligente e por coluna
+    edicao/             editar a grade e gravar no banco
+    exportacao/         Excel, CSV, JSON
+  objetos/              árvore de objetos e ações (DDL, transferir dados)
+    metadados/          leitura e cache de tabelas, colunas, chaves, índices
+    diagramaer/         diagrama entidade-relacionamento
+  historico/            histórico de execuções, consultas salvas, sessão
+  ferramentas/          extras de uso eventual, fora do caminho principal
+    assistenteddl/ administracao/ populador/ backup/ exportacaorelacional/ importacaocsv/
+  atualizacao/          checagem de nova versão no GitHub
+  compartilhado/        design system e utilitários sem regra de negócio
 ```
 
-O ponto de extensão multi-banco é a interface `DatabaseDialect`: cada novo banco
-é uma nova implementação, sem alterar UI, metadados ou autocomplete.
+Onde colocar código novo: na pasta do assunto. Se o assunto ainda não existe,
+ele vira uma pasta nova nesse nível, não um arquivo em `compartilhado/`.
+
+O ponto de extensão multi-banco é `dialeto/DatabaseDialect`: cada banco novo
+é uma subpasta de `dialeto/` com uma implementação, sem alterar o resto.
 
 ## Como rodar
 
@@ -235,13 +281,12 @@ workflow antes de anunciar suporte oficial.
 ## Requisitos
 
 - JDK 17+ (apenas para desenvolver/compilar — o instalador já embute o Java)
-- MySQL acessível para testar a conexão
+- Um servidor MySQL ou PostgreSQL acessível, ou um arquivo SQLite, para testar a conexão
 
 ## Próximos passos (roadmap)
 
 1. Índice Trie por prefixo no cache de metadados (escala para milhares de colunas)
-2. Pool de conexões (HikariCP) e múltiplas abas/sessões
-3. Resultados em streaming (fetch size + grid virtualizado)
-4. Cofre de credenciais do SO para as senhas (Windows Credential Manager)
-5. Suporte multi-banco (Postgres, SQL Server, Oracle)
+2. Cofre de credenciais do SO para as senhas (Windows Credential Manager)
+3. Mais bancos (SQL Server, Oracle)
+4. Backup/restore para PostgreSQL (`pg_dump`/`pg_restore`)
 ```

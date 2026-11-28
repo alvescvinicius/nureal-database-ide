@@ -13,27 +13,40 @@ import javax.swing.SwingConstants;
 /**
  * Selo compacto (pilula) do Nureal Design System — contagem/status curto ao
  * lado de um objeto (ex.: numero de linhas, "Ativo", tipo de tabela). Fundo
- * translucido na cor semantica (ver {@link NTheme#accentBackground}), texto
+ * translucido na cor semantica (alpha 40 sobre a cor do selo), texto
  * solido na mesma cor — nunca uma cor fixa por fora do {@link NAccent}.
  */
 public final class NBadge extends JLabel {
 
     private static final long serialVersionUID = 1L;
 
-    private final Color fill;
+    private Color fill;
 
     public NBadge(String text) {
         this(text, NAccent.NEUTRAL);
     }
 
     public NBadge(String text, NAccent accent) {
+        this(text, NTheme.accentColor(accent));
+    }
+
+    /** Selo numa cor arbitraria (ex.: cor do ambiente da conexao) — fundo translucido, texto solido. */
+    public NBadge(String text, Color color) {
         super(text);
-        this.fill = NTheme.accentBackground(accent);
+        this.fill = new Color(color.getRed(), color.getGreen(), color.getBlue(), 40);
         setOpaque(false);
         setHorizontalAlignment(SwingConstants.CENTER);
         setFont(getFont().deriveFont(Font.BOLD, 10f));
-        setForeground(NTheme.accentColor(accent));
+        setForeground(color);
         setBorder(BorderFactory.createEmptyBorder(2, NTheme.SPACE_SM, 2, NTheme.SPACE_SM));
+    }
+
+    /** Troca texto e cor sem recriar o selo. */
+    public void setBadge(String text, Color color) {
+        setText(text);
+        this.fill = new Color(color.getRed(), color.getGreen(), color.getBlue(), 40);
+        setForeground(color);
+        repaint();
     }
 
     @Override

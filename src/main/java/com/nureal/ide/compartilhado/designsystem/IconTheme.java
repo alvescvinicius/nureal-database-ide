@@ -62,7 +62,6 @@ public final class IconTheme {
     static Color colorFor(IconType type) {
         return switch (type.role()) {
             case POSITIVE -> GREEN;
-            case WARNING -> YELLOW;
             case NEGATIVE -> RED;
             case NEUTRAL -> INK;
         };

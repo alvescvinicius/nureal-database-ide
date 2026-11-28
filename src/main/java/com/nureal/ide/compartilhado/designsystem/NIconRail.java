@@ -3,6 +3,7 @@ package com.nureal.ide.compartilhado.designsystem;
 import java.awt.Color;
 import java.awt.Cursor;
 import java.awt.Dimension;
+import java.awt.Graphics;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.util.ArrayList;
@@ -10,12 +11,12 @@ import java.util.List;
 import java.util.function.Consumer;
 
 import javax.swing.BorderFactory;
+import javax.swing.Box;
 import javax.swing.BoxLayout;
 import javax.swing.JComponent;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.SwingConstants;
-
 
 /**
  * Rail de navegacao do Nureal Design System — tira estreita e vertical de
@@ -29,20 +30,60 @@ import javax.swing.SwingConstants;
  * duplicar a logica de "icone preso na cor do tema anterior" que
  * {@link Buttons#bindThemedIcon} ja existe pra resolver (aqui so reage a
  * troca de TEMA, nunca a troca de SELECAO).
+ * <p>
+ * Itens de ACAO (ver {@link #addActionItem}) ficam no rodape do rail e nao
+ * mudam a selecao — abrem um menu/dialogo, nao uma secao. Uma barra na cor
+ * da marca ao lado do item selecionado indica que o painel da secao esta
+ * aberto (ver {@link #setPanelOpen}); sem ela, o fundo continua marcando a
+ * ultima secao usada.
  */
 public final class NIconRail extends JPanel {
 
     private static final long serialVersionUID = 1L;
     private static final int ICON_SIZE = 20;
     private static final int ITEM_WIDTH = 64;
+    private static final int INDICATOR_WIDTH = 3;
 
     private final List<RailItem> items = new ArrayList<>();
     private Consumer<String> onSelect = id -> { };
     private String selectedId;
+    private boolean panelOpen;
+    private boolean indicatorOnRight;
+    private boolean footerStarted;
 
     public NIconRail() {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
         setBorder(BorderFactory.createEmptyBorder(NTheme.SPACE_SM, 0, NTheme.SPACE_SM, 0));
+    }
+
+    /**
+     * Item de acao no RODAPE do rail (ex.: "Ferramentas"): notifica o mesmo
+     * listener de {@link #onSelect}, mas nunca vira o item selecionado.
+     */
+    public NIconRail addActionItem(String id, IconType icon, String label) {
+        if (!footerStarted) {
+            add(Box.createVerticalGlue());
+            footerStarted = true;
+        }
+        RailItem item = new RailItem(id, icon, label, true, null);
+        item.action = true;
+        items.add(item);
+        add(item);
+        return this;
+    }
+
+    /** Liga/desliga a barra indicadora de "painel da secao aberto" no item selecionado. */
+    public void setPanelOpen(boolean open) {
+        if (open != panelOpen) {
+            panelOpen = open;
+            repaint();
+        }
+    }
+
+    /** Desenha a barra indicadora do lado direito (rail a direita da janela, painel a esquerda dele). */
+    public void setIndicatorOnRight(boolean onRight) {
+        indicatorOnRight = onRight;
+        repaint();
     }
 
     public NIconRail addItem(String id, IconType icon, String label) {
@@ -53,17 +94,6 @@ public final class NIconRail extends JPanel {
             selectedId = id;
             item.setSelected(true);
         }
-        return this;
-    }
-
-    /**
-     * Item PLACEHOLDER: aparece no rail (icone+rotulo esmaecidos) mas nao
-     * pode ser selecionado — pra funcionalidade que ainda nao existe (ex.:
-     * Favoritos/Configuracoes, SPEC-0007), sem fingir que ja funciona.
-     * {@code tooltip} deve explicar isso ("Em breve" etc.).
-     */
-    public NIconRail addDisabledItem(IconType icon, String label, String tooltip) {
-        add(new RailItem(null, icon, label, false, tooltip));
         return this;
     }
 
@@ -113,9 +143,11 @@ public final class NIconRail extends JPanel {
      * popup e reabrir depois) — {@link #select} sozinho nunca dispararia
      * nesse caso, pois o id ja bateria com {@code selectedId}.
      */
-    private void onItemClicked(String id) {
-        applySelection(id);
-        onSelect.accept(id);
+    private void onItemClicked(RailItem item) {
+        if (!item.action) {
+            applySelection(item.id);
+        }
+        onSelect.accept(item.id);
     }
 
     private void applySelection(String id) {
@@ -130,12 +162,11 @@ public final class NIconRail extends JPanel {
         private static final long serialVersionUID = 1L;
 
         private final String id;
-        private final boolean enabled;
         private boolean selected;
+        private boolean action;
 
         RailItem(String id, IconType icon, String label, boolean enabled, String tooltip) {
             this.id = id;
-            this.enabled = enabled;
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
             setBorder(BorderFactory.createEmptyBorder(NTheme.SPACE_SM, NTheme.SPACE_XS, NTheme.SPACE_SM, NTheme.SPACE_XS));
             setAlignmentX(CENTER_ALIGNMENT);
@@ -188,10 +219,20 @@ public final class NIconRail extends JPanel {
                 @Override
                 public void mouseClicked(MouseEvent e) {
                     if (enabled) {
-                        onItemClicked(id);
+                        onItemClicked(RailItem.this);
                     }
                 }
             });
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            super.paintComponent(g);
+            if (selected && panelOpen) {
+                g.setColor(GridTheme.BRAND_GREEN);
+                int x = indicatorOnRight ? getWidth() - INDICATOR_WIDTH : 0;
+                g.fillRect(x, 0, INDICATOR_WIDTH, getHeight());
+            }
         }
 
         void setSelected(boolean selected) {

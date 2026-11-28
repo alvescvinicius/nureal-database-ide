@@ -100,11 +100,6 @@ public final class Buttons {
         button.addPropertyChangeListener("UI", e -> refreshIcon.run());
     }
 
-    /** Igual a {@link #bindThemedIcon}, para uma cor FIXA (nao reativa ao tema, ex.: {@link Color#WHITE}). */
-    public static void bindThemedIcon(JButton button, IconType type, int size, Color fixedColor) {
-        bindThemedIcon(button, type, size, () -> fixedColor);
-    }
-
     /** Igual a {@link #bindThemedIcon(JButton, IconType, int, Supplier)}, para um {@code JLabel} (ex.: icone estatico de estado vazio/placeholder). */
     public static void bindThemedIcon(javax.swing.JLabel label, IconType type, int size, Supplier<Color> colorSupplier) {
         Runnable refreshIcon = () -> label.setIcon(Icons.get(type, size, colorSupplier.get()));
@@ -118,11 +113,6 @@ public final class Buttons {
         styleIconButton(button);
         bindThemedIcon(button, type, size, colorSupplier);
         return button;
-    }
-
-    /** Igual ao outro {@link #iconButton}, para uma cor FIXA (nao reativa ao tema, ex.: {@link Color#WHITE}). */
-    public static JButton iconButton(IconType type, int size, Color fixedColor) {
-        return iconButton(type, size, () -> fixedColor);
     }
 
     /**

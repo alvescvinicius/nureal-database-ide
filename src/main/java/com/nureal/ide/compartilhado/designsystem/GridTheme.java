@@ -1,6 +1,6 @@
 package com.nureal.ide.compartilhado.designsystem;
 
-import com.nureal.ide.core.sql.SqlTypeKind;
+import com.nureal.ide.compartilhado.sql.SqlTypeKind;
 
 import java.awt.Color;
 
@@ -30,8 +30,8 @@ import java.awt.Color;
  * {@code MainWindow#toggleTheme} sempre que o usuario alterna o tema.
  *
  * <p>
- * <b>Sistema semantico de cores por tipo de dado</b> (ver DESIGN_SYSTEM.md,
- * secao "Rodada 2 — quase monocromatico"): {@link #colorFor(SqlTypeKind)}
+ * <b>Sistema semantico de cores por tipo de dado</b> (quase
+ * monocromatico): {@link #colorFor(SqlTypeKind)}
  * abaixo e o UNICO lugar que decide qual {@link Color} cada categoria usa
  * na EXIBICAO DE DADOS (grade de resultados, autocomplete, tooltips,
  * visualizador de celula, metadados) — nenhum outro componente de dados pode
@@ -61,7 +61,7 @@ public final class GridTheme {
     public static Color COLOR_KEYWORD;
     /** Nomes de tabela/view/procedure/function/trigger — neutro, para nao competir visualmente com as palavras-chave. */
     public static Color COLOR_OBJECT_NAME;
-    /** Nomes de coluna — mesmo tom neutro de {@link #COLOR_OBJECT_NAME} (ver DESIGN_SYSTEM.md). */
+    /** Nomes de coluna — mesmo tom neutro de {@link #COLOR_OBJECT_NAME}. */
     public static Color COLOR_COLUMN_NAME;
 
     /**
@@ -107,8 +107,7 @@ public final class GridTheme {
      * Identificadores (id/*_id/uuid pelo NOME da coluna, sem FK/PK real nos
      * metadados) — EXCECAO deliberada ao sistema de "cor so pelo tipo real":
      * pedido explicito do usuario para manter o destaque de identificador que
-     * ja existia (laranja). Ver Rodada de "Sistema Semantico de Cores" em
-     * DESIGN_SYSTEM.md para a decisao explicita. NAO e mais usada para FK de
+     * ja existia (laranja). NAO e mais usada para FK de
      * verdade (metadados confirmados) — essa e {@link #COLOR_FOREIGN_KEY}
      * agora (Rodada 2), uma cor PROPRIA (amarelo) distinta do dourado da PK.
      */
@@ -186,15 +185,10 @@ public final class GridTheme {
     // ---------- Texto auxiliar (labels de metadados, filtro, etc.) ----------
     public static Color MUTED_TEXT;
 
-    // ---------- Destaque semantico de card/painel (Nureal Design System — NCard/ui.components) ----------
-    // Categorias que nem a grade nem o editor precisavam antes do NDS (cards
-    // do chat de IA: dica/aviso/erro/SQL/tool) — publico porque ui.components
-    // (pacote FILHO, nunca o contrario) consome direto, mesma fonte unica de
-    // verdade que o resto da paleta.
+    // ---------- Destaque semantico (badges, abas de resultado, rotulos de instrucao) ----------
     public static Color ACCENT_INFO;
     public static Color ACCENT_WARNING;
     public static Color ACCENT_ERROR;
-    public static Color ACCENT_SQL;
     public static Color ACCENT_TOOL;
 
     /**
@@ -235,7 +229,7 @@ public final class GridTheme {
     }
 
     private static void applyDarkPalette() {
-        // ---- Sistema semantico de cores por tipo de dado (ver DESIGN_SYSTEM.md) ----
+        // ---- Sistema semantico de cores por tipo de dado ----
             // Paleta ESTIMADA a partir da descricao do usuario (nomes de cor,
             // nao hex exatos) — mesmo criterio ja usado para o verde da marca
             // (ver Rodada de brand color): ajustavel depois se surgir um valor
@@ -311,7 +305,6 @@ public final class GridTheme {
             ACCENT_INFO = new Color(0x60, 0xA5, 0xFA);
             ACCENT_WARNING = new Color(0xF5, 0xC8, 0x42);
             ACCENT_ERROR = new Color(0xF8, 0x71, 0x71);
-            ACCENT_SQL = new Color(0x2D, 0xD4, 0xBF);
             ACCENT_TOOL = new Color(0xA7, 0x8B, 0xFA);
     }
 
@@ -398,7 +391,6 @@ public final class GridTheme {
             ACCENT_INFO = new Color(0x25, 0x63, 0xEB);
             ACCENT_WARNING = new Color(0xB3, 0x86, 0x00);
             ACCENT_ERROR = new Color(0xE5, 0x48, 0x4D);
-            ACCENT_SQL = new Color(0x0F, 0x76, 0x6E);
             ACCENT_TOOL = new Color(0x7C, 0x3A, 0xED);
     }
 

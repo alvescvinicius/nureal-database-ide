@@ -15,3 +15,7 @@ bin/
 *.log
 .DS_Store
 Thumbs.db
+
+# Workspace do Eclipse e arquivos temporarios do FUSE
+.metadata/
+.fuse_hidden*

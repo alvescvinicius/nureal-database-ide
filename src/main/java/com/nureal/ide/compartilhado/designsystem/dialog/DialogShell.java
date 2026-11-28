@@ -10,16 +10,14 @@ import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 
 /**
- * Base comum para os 12+ dialogs do app (ver
- * .specs/12-interface-design-system-e-dialogos.md): elimina a duplicacao
+ * Base comum para os 12+ dialogs do app: elimina a duplicacao
  * mecanica de {@code new JDialog(owner, title, modality)} +
  * {@code setDefaultCloseOperation} + {@code setLayout(BorderLayout)} +
  * {@code setLocationRelativeTo(owner)} + {@code setVisible(true)} que hoje
  * cada dialog reimplementa na mao.
  *
  * <p>Nao resolve o "owner" sozinho (isso continua sendo
- * {@code ui.DialogUtil#owner}, ainda nao migrado para ca — ver README deste
- * pacote): quem chama {@link #create} ja passa a {@link Window} resolvida,
+ * {@link com.nureal.ide.compartilhado.ui.DialogUtil#owner}): quem chama {@link #create} ja passa a {@link Window} resolvida,
  * exatamente como cada dialog ja fazia antes. {@link DialogShell} so cuida
  * do que vem DEPOIS disso.
  *

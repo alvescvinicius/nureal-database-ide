@@ -7,7 +7,7 @@ import org.junit.jupiter.api.Test;
 /**
  * Caracteriza {@link ArquivoChaveValorUtil}, extraido das cinco stores de
  * arquivo plano que reimplementavam esta mesma logica de forma identica
- * (ver .specs/08-modulo-historico-consultas-sessao.md, regra 1).
+ *.
  */
 class ArquivoChaveValorUtilTest {
 

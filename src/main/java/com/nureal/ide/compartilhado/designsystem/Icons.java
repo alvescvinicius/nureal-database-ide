@@ -9,7 +9,6 @@ import java.awt.Graphics;
 import java.awt.Graphics2D;
 import java.awt.Image;
 import java.awt.RenderingHints;
-import java.awt.Stroke;
 import java.awt.geom.AffineTransform;
 import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
@@ -99,7 +98,7 @@ public final class Icons {
      * {@code com/nureal/ide/icon/}. Um valor por conceito do catalogo inteiro
      * (ver {@link IconType}) — mantido como Map em vez de convencionar
      * "nome do enum em minusculas" porque alguns arquivos usam nomes
-     * diferentes do IconType (ex.: {@code PRIMARY_KEY -> primary_key.svg} bate,
+     * diferentes do IconType (ex.: {@code FOREIGN_KEY -> foreign_key.svg} bate,
      * mas manter explicito evita surpresa se o enum for renomeado).
      */
     private static final Map<IconType, String> SVG_RESOURCES = buildSvgResources();
@@ -107,16 +106,13 @@ public final class Icons {
     private static Map<IconType, String> buildSvgResources() {
         Map<IconType, String> m = new EnumMap<>(IconType.class);
         m.put(IconType.NEW, "new.svg");
-        m.put(IconType.OPEN, "open.svg");
         m.put(IconType.SAVE, "save.svg");
         m.put(IconType.EDIT, "edit.svg");
         m.put(IconType.DELETE, "delete.svg");
         m.put(IconType.COPY, "copy.svg");
-        m.put(IconType.PASTE, "paste.svg");
         m.put(IconType.CLOSE, "close.svg");
         m.put(IconType.FAVORITE, "favorite.svg");
         m.put(IconType.RUN, "run.svg");
-        m.put(IconType.STOP, "stop.svg");
         m.put(IconType.FORMAT, "format.svg");
         m.put(IconType.SEARCH, "search.svg");
         m.put(IconType.FILTER, "filter.svg");
@@ -124,25 +120,23 @@ public final class Icons {
         m.put(IconType.EXPAND, "expand.svg");
         m.put(IconType.MORE, "more.svg");
         m.put(IconType.DATABASE, "database.svg");
-        m.put(IconType.SCHEMA, "schema.svg");
         m.put(IconType.TABLE, "table.svg");
         m.put(IconType.VIEW, "view.svg");
         m.put(IconType.FUNCTION, "function.svg");
         m.put(IconType.PROCEDURE, "procedure.svg");
         m.put(IconType.TRIGGER, "trigger.svg");
-        m.put(IconType.COLUMN, "column.svg");
-        m.put(IconType.INDEX, "index.svg");
-        m.put(IconType.PRIMARY_KEY, "primary_key.svg");
         m.put(IconType.FOREIGN_KEY, "foreign_key.svg");
         m.put(IconType.EXPORT, "export.svg");
+        m.put(IconType.STOP, "stop.svg");
+        m.put(IconType.PLAN, "plan.svg");
+        m.put(IconType.DOCK, "dock_left.svg");
+        m.put(IconType.FLOAT, "float_panel.svg");
+        m.put(IconType.OPEN_WINDOW, "open_in_new.svg");
+        m.put(IconType.TOOLS, "tools.svg");
         m.put(IconType.BACKUP, "backup.svg");
         m.put(IconType.USERS, "users.svg");
-        m.put(IconType.MONITOR, "monitor.svg");
         m.put(IconType.SETTINGS, "settings.svg");
-        m.put(IconType.HELP, "help.svg");
         m.put(IconType.INFO, "info.svg");
-        m.put(IconType.WARNING, "warning.svg");
-        m.put(IconType.SUCCESS, "success.svg");
         m.put(IconType.ERROR, "error.svg");
         m.put(IconType.REFRESH, "refresh.svg");
         m.put(IconType.CONNECTION, "connection.svg");
@@ -155,7 +149,6 @@ public final class Icons {
         m.put(IconType.CHEVRON_RIGHT, "chevron_right.svg");
         m.put(IconType.THEME_LIGHT, "theme_light.svg");
         m.put(IconType.THEME_DARK, "theme_dark.svg");
-        m.put(IconType.CHAT, "chat.svg");
         return m;
     }
 
@@ -167,10 +160,8 @@ public final class Icons {
     /**
      * Imagens do logo da Nureal (varios tamanhos) para o icone da janela/taskbar
      * — desenhadas com {@link #brandImage(int)} (mesma marca do nureal-256.png/
-     * nureal.ico usados no empacotamento) em vez de carregar nureal-logo-n.svg,
-     * que era uma variante antiga do logo (um "N" preto solto, sem o quadrado
-     * verde de fundo) e aparecia deformado/irreconhecivel no icone da janela
-     * no Linux (relatado pelo usuario como parecendo um passaro).
+     * nureal.ico usados no empacotamento), em vez de carregar um SVG: a
+     * variante antiga em SVG aparecia deformada no icone da janela no Linux.
      */
     public static List<Image> brandImages() {
         int[] sizes = {16, 20, 24, 32, 48, 64, 128, 256};
@@ -233,10 +224,6 @@ public final class Icons {
 
         // ---------- Arquivo / edicao genericos ----------
         m.put(IconType.NEW, (g2, s) -> plus(g2, s * 0.5, s * 0.5, s * 0.5));
-        m.put(IconType.OPEN, (g2, s) -> {
-            roundedRect(g2, s * 0.18, s * 0.18, s * 0.64, s * 0.64, IconTheme.cornerRadius(s), false);
-            chevron(g2, s * 0.52, s * 0.5, s * 0.22, Dir.RIGHT);
-        });
         m.put(IconType.SAVE, (g2, s) -> {
             roundedRect(g2, s * 0.18, s * 0.16, s * 0.64, s * 0.68, IconTheme.cornerRadius(s), false);
             bar(g2, s * 0.30, s * 0.60, s * 0.40, s * 0.10);
@@ -256,18 +243,11 @@ public final class Icons {
             roundedRect(g2, s * 0.20, s * 0.20, s * 0.46, s * 0.46, r, false);
             roundedRect(g2, s * 0.34, s * 0.34, s * 0.46, s * 0.46, r, false);
         });
-        m.put(IconType.PASTE, (g2, s) -> {
-            double r = IconTheme.cornerRadius(s);
-            roundedRect(g2, s * 0.24, s * 0.26, s * 0.52, s * 0.58, r, false);
-            bar(g2, s * 0.40, s * 0.16, s * 0.20, s * 0.14);
-        });
         m.put(IconType.CLOSE, (g2, s) -> crossMark(g2, s * 0.5, s * 0.5, s * 0.32));
         m.put(IconType.FAVORITE, (g2, s) -> g2.draw(star(s * 0.5, s * 0.5, s * 0.32, s * 0.14)));
 
         // ---------- Execucao de SQL ----------
         m.put(IconType.RUN, (g2, s) -> triangle(g2, s * 0.46, s * 0.5, s * 0.56, Dir.RIGHT, true));
-        m.put(IconType.STOP, (g2, s) ->
-                roundedRect(g2, s * 0.28, s * 0.28, s * 0.44, s * 0.44, IconTheme.cornerRadius(s) * 0.6, true));
         m.put(IconType.FORMAT, (g2, s) -> {
             line(g2, s * 0.22, s * 0.32, s * 0.78, s * 0.32);
             line(g2, s * 0.22, s * 0.50, s * 0.78, s * 0.50);
@@ -282,14 +262,6 @@ public final class Icons {
             bar(g2, s * 0.32, s * 0.42, s * 0.36, s * 0.08);
             bar(g2, s * 0.32, s * 0.58, s * 0.36, s * 0.08);
         });
-        m.put(IconType.SCHEMA, (g2, s) -> {
-            Stroke old = g2.getStroke();
-            float dash = (float) (s * 0.09);
-            g2.setStroke(new BasicStroke(IconTheme.strokeWidth(s), BasicStroke.CAP_ROUND,
-                    BasicStroke.JOIN_ROUND, 10f, new float[] {dash, dash}, 0f));
-            circle(g2, s * 0.5, s * 0.5, s * 0.30, false);
-            g2.setStroke(old);
-        });
         m.put(IconType.TABLE, (g2, s) -> {
             square(g2, s * 0.20, s * 0.20, s * 0.60, false);
             line(g2, s * 0.5, s * 0.20, s * 0.5, s * 0.80);
@@ -302,28 +274,7 @@ public final class Icons {
         m.put(IconType.FUNCTION, (g2, s) -> centeredGlyph(g2, s, "f", Font.ITALIC));
         m.put(IconType.PROCEDURE, (g2, s) -> centeredGlyph(g2, s, "{ }", Font.PLAIN));
         m.put(IconType.TRIGGER, (g2, s) -> g2.draw(diamond(s * 0.5, s * 0.5, s * 0.30)));
-        m.put(IconType.COLUMN, (g2, s) -> bar(g2, s * 0.46, s * 0.18, s * 0.08, s * 0.64));
-        m.put(IconType.INDEX, (g2, s) -> {
-            line(g2, s * 0.22, s * 0.32, s * 0.78, s * 0.32);
-            line(g2, s * 0.22, s * 0.50, s * 0.62, s * 0.50);
-            line(g2, s * 0.22, s * 0.68, s * 0.70, s * 0.68);
-        });
-        m.put(IconType.PRIMARY_KEY, (g2, s) -> circle(g2, s * 0.5, s * 0.5, s * 0.26, true));
         m.put(IconType.FOREIGN_KEY, (g2, s) -> circle(g2, s * 0.5, s * 0.5, s * 0.26, false));
-
-        // ---------- IA / chat ----------
-        // Balao de fala: retangulo arredondado + "rabinho" solido apontando
-        // pra baixo-esquerda — mesma composicao "forma base + detalhe solido
-        // pequeno" ja usada em VIEW/DATABASE, sem desenhar nada realista.
-        m.put(IconType.CHAT, (g2, s) -> {
-            roundedRect(g2, s * 0.16, s * 0.20, s * 0.68, s * 0.48, IconTheme.cornerRadius(s), false);
-            Path2D tail = new Path2D.Double();
-            tail.moveTo(s * 0.30, s * 0.68);
-            tail.lineTo(s * 0.26, s * 0.82);
-            tail.lineTo(s * 0.42, s * 0.68);
-            tail.closePath();
-            g2.fill(tail);
-        });
 
         // ---------- Dados / IO ----------
         m.put(IconType.EXPORT, (g2, s) -> arrow(g2, s * 0.5, s * 0.5, s * 0.56, Dir.DOWN));
@@ -338,24 +289,10 @@ public final class Icons {
             line(g2, inner, s * 0.5, outer, s * 0.5);
             line(g2, s - inner, s * 0.5, s - outer, s * 0.5);
         });
-        m.put(IconType.HELP, (g2, s) -> {
-            circle(g2, s * 0.5, s * 0.5, s * 0.32, false);
-            centeredGlyph(g2, s, "?", Font.PLAIN);
-        });
         m.put(IconType.INFO, (g2, s) -> {
             circle(g2, s * 0.5, s * 0.5, s * 0.32, false);
             dot(g2, s * 0.5, s * 0.36, s * 0.035);
             bar(g2, s * 0.47, s * 0.46, s * 0.06, s * 0.20);
-        });
-        m.put(IconType.WARNING, (g2, s) -> {
-            triangle(g2, s * 0.5, s * 0.52, s * 0.60, Dir.UP, false);
-            bar(g2, s * 0.47, s * 0.38, s * 0.06, s * 0.20);
-            dot(g2, s * 0.5, s * 0.66, s * 0.035);
-        });
-        m.put(IconType.SUCCESS, (g2, s) -> {
-            circle(g2, s * 0.5, s * 0.5, s * 0.32, false);
-            line(g2, s * 0.36, s * 0.50, s * 0.46, s * 0.60);
-            line(g2, s * 0.46, s * 0.60, s * 0.64, s * 0.38);
         });
         m.put(IconType.ERROR, (g2, s) -> {
             circle(g2, s * 0.5, s * 0.5, s * 0.32, false);
@@ -606,7 +543,7 @@ public final class Icons {
         return p;
     }
 
-    /** Glifo de texto curto centralizado (usado por FUNCTION "f", PROCEDURE "{ }", HELP "?"). */
+    /** Glifo de texto curto centralizado (usado por FUNCTION "f" e PROCEDURE "{ }"). */
     private static void centeredGlyph(Graphics2D g2, double s, String text, int style) {
         Font f = new Font(Font.SANS_SERIF, style, (int) Math.round(s * 0.50));
         g2.setFont(f);
