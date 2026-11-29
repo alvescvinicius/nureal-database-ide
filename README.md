@@ -21,6 +21,14 @@ O que já funciona:
   - após `alias.` ou `tabela.` → sugere as colunas daquela tabela (resolve o alias)
   - demais posições → palavras-chave + tabelas + colunas
 - Editor SQL com syntax highlighting; execução com F5; resultados em grade
+- **Resultados grandes sem travar**: a grade lê em páginas de 200 linhas sob demanda
+  (cursor no servidor), **sem rodar `COUNT(*)` antes** — o total exato só é contado
+  se você pedir. "Carregar tudo" lê em lotes, pode ser cancelado sem perder o que já
+  veio e pausa sozinho se a memória da aplicação ficar quase cheia. Um resultado
+  parcial (cursor liberado após 15 min sem uso, reexecução, erro, queda de conexão)
+  aparece como "parcial" na barra, nunca com um total falso. Exportar CSV/JSON grava
+  linha a linha em segundo plano; o Excel respeita os limites do formato (continua
+  em outra aba após 1.048.576 linhas)
 - **10 temas** (Configurações → Aparência → Tema, ou Ctrl+Shift+P "Tema:"), do mais
   confortável ao mais clássico: escuros Grafite suave, Nord, Gruvbox, Escuro padrão,
   One Dark e Solarized; claros Névoa, Papel (sépia), Claro padrão e Solarized. Cada

@@ -3308,6 +3308,7 @@ public class MainWindow extends JFrame {
 			for (int i = 0; i < w.ownEditorTabs.getTabCount(); i++) {
 				if (w.ownEditorTabs.getComponentAt(i) instanceof SqlEditorPane sep) {
 					closeTerminalConnection(sep);
+					cancelExecution(sep); // aba morrendo: nao deixa a execucao dela rodando sem dono
 					resultsController.forgetTab(sep);
 				}
 			}
@@ -3564,6 +3565,7 @@ public class MainWindow extends JFrame {
 			if (c instanceof SqlEditorPane sep) {
 				// Mesma limpeza de closeQueryTab: os resultados de uma aba
 				// fechada nao fazem mais sentido sem ela (ver resultsByTab).
+				cancelExecution(sep); // aba morrendo: nao deixa a execucao dela rodando sem dono
 				resultsController.forgetTab(sep);
 				closeTerminalConnection(sep);
 			}
@@ -3612,6 +3614,7 @@ public class MainWindow extends JFrame {
 		// Os resultados dessa aba morrem com ela — nao fazem mais sentido
 		// sem a aba de SQL que os gerou (ver resultsByTab).
 		if (target instanceof SqlEditorPane sep) {
+			cancelExecution(sep); // aba morrendo: nao deixa a execucao dela rodando sem dono
 			resultsController.forgetTab(sep);
 			closeTerminalConnection(sep);
 		}
@@ -3688,6 +3691,7 @@ public class MainWindow extends JFrame {
 		for (int i = 0; i < editorTabs.getTabCount(); i++) {
 			Component c = editorTabs.getComponentAt(i);
 			if (c instanceof SqlEditorPane sep) {
+				cancelExecution(sep); // aba morrendo: nao deixa a execucao dela rodando sem dono
 				resultsController.forgetTab(sep);
 				closeTerminalConnection(sep);
 			}
@@ -4755,6 +4759,7 @@ public class MainWindow extends JFrame {
 			return;
 		}
 		pane.removeTabAt(idx);
+		cancelExecution(target);
 		resultsController.forgetTab(target);
 		closeTerminalConnection(target);
 	}
@@ -4998,11 +5003,11 @@ public class MainWindow extends JFrame {
 		final List<SqlExecutionEngine.ResultCursor> previousCursors = resultsController.detachCursors(editor);
 
 		SwingWorker<List<QueryResult>, Void> worker = new SwingWorker<>() {
+			/** Resultado ja produzido — para done() fechar os cursores se o cancelamento chegar no ultimo instante. */
+			private volatile List<QueryResult> produced;
+
 			@Override
 			protected List<QueryResult> doInBackground() throws SQLException {
-				// Cursores da execucao anterior DESTA aba: fechados aqui, na
-				// mesma thread e antes da instrucao nova (mesma conexao).
-				previousCursors.forEach(SqlExecutionEngine.ResultCursor::close);
 				TerminalExecution exec = terminalExecutions.get(editor);
 				// acquire testa a conexao se ela ficou ociosa e, se o firewall
 				// a derrubou, troca por uma nova e reaplica o esquema ANTES de
@@ -5013,14 +5018,28 @@ public class MainWindow extends JFrame {
 								+ attempt + " de " + ConnectionRetry.MAX_ATTEMPTS + ")..."));
 					}
 				};
-				TerminalSessions.Lease lease = terminalSessions.acquire(editor, mgr, schema, this::isCancelled,
-						onAttempt);
-				if (lease.reconnected() && exec != null) {
-					exec.reconnected = true;
+				// acquire tambem espera a VEZ deste terminal (trava exclusiva):
+				// uma execucao cancelada ainda terminando ou uma pagina sendo
+				// lida nunca usam a conexao junto com esta.
+				TerminalSessions.Lease lease;
+				try {
+					lease = terminalSessions.acquire(editor, mgr, schema, this::isCancelled, onAttempt);
+				} catch (SQLException | RuntimeException ex) {
+					// Sem conexao/cancelado: os cursores anteriores desta aba
+					// ja foram tirados da tela — fecha mesmo assim.
+					previousCursors.forEach(SqlExecutionEngine.ResultCursor::close);
+					throw ex;
 				}
 				try {
-					return SqlExecutionEngine.executeStatements(lease.connection(), mgr.dialect(), statements,
-							this::isCancelled, st -> {
+					// Cursores da execucao anterior DESTA aba: fechados aqui, ja
+					// com a vez do terminal e antes da instrucao nova (mesma
+					// conexao; o fechamento espera uma pagina em leitura acabar).
+					previousCursors.forEach(SqlExecutionEngine.ResultCursor::close);
+					if (lease.reconnected() && exec != null) {
+						exec.reconnected = true;
+					}
+					List<QueryResult> results = SqlExecutionEngine.executeStatements(lease.connection(), mgr.dialect(),
+							statements, this::isCancelled, st -> {
 								if (exec != null) {
 									exec.statement = st;
 								}
@@ -5030,9 +5049,23 @@ public class MainWindow extends JFrame {
 								}
 								return terminalSessions.reconnect(editor, mgr, schema, this::isCancelled, onAttempt)
 										.connection();
-							});
+							}, lease.lock());
+					produced = results;
+					if (isCancelled()) {
+						// Cancelada: done() ja rodou e descartou o resultado —
+						// ninguem mais vai exibir/fechar estes cursores. Sem isto
+						// cada execucao cancelada deixava Statement/ResultSet (e,
+						// no PostgreSQL, uma transacao de leitura) abertos no
+						// servidor para sempre.
+						for (QueryResult r : results) {
+							if (r.cursor() != null) {
+								r.cursor().abandon("execucao cancelada");
+							}
+						}
+					}
+					return results;
 				} finally {
-					terminalSessions.release(editor);
+					terminalSessions.release(editor, lease.lock());
 				}
 			}
 
@@ -5050,6 +5083,13 @@ public class MainWindow extends JFrame {
 					}
 				} catch (CancellationException ce) {
 					statusBar.setText(" Execucao cancelada.");
+					List<QueryResult> orphan = produced;
+					if (orphan != null) {
+						// Cancelado depois do resultado pronto: ninguem vai exibi-lo
+						// (fechar e idempotente; fora da EDT, pode ir ao servidor).
+						AppExecutors.QUERIES.execute(() -> orphan.stream().filter(r -> r.cursor() != null)
+								.forEach(r -> r.cursor().abandon("execucao cancelada")));
+					}
 				} catch (Exception ex) {
 					showError("Erro ao executar SQL", ex);
 					statusBar.setText(" Erro na execucao");
@@ -5119,13 +5159,13 @@ public class MainWindow extends JFrame {
 		Statement st = exec.statement;
 		if (st != null) {
 			// roda em outra thread: nao pode bloquear a EDT esperando o KILL QUERY
-			new Thread(() -> {
+			AppExecutors.QUERIES.execute(() -> {
 				try {
 					st.cancel();
-				} catch (SQLException ignore) {
-					// ignora
+				} catch (SQLException | RuntimeException ignore) {
+					// statement ja fechado / driver sem cancel: o worker abaixo ainda e cancelado
 				}
-			}, "cancel-query").start();
+			});
 		}
 		exec.worker.cancel(true);
 	}

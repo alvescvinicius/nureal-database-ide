@@ -367,14 +367,31 @@ final class ResultStatusBar {
     private boolean lastHasMore;
     /** Total exato ja apurado por {@link #showExactTotal}, ou {@code null} se ainda nao pedido/nao sabido. */
     private Long lastKnownTotal;
+    /**
+     * Motivo de a leitura ter sido encerrada ANTES do fim (cursor fechado ao
+     * reexecutar, por inatividade, por erro ou queda de conexao) — ver
+     * {@code SqlExecutionEngine.ResultCursor#incompleteReason}. {@code null}
+     * = resultado lido ate o fim, ou ainda paginando.
+     */
+    private String lastIncompleteReason;
 
     /** Atualiza o texto de contagem/tempos e mostra/esconde os links de paginacao/contagem. */
     void refresh(int rowCount, long execMs, long fetchMs, boolean hasMore) {
+        refresh(rowCount, execMs, fetchMs, hasMore, null);
+    }
+
+    /**
+     * Igual a {@link #refresh(int, long, long, boolean)}; {@code incompleteReason}
+     * != null diz que nao ha mais o que ler MAS a grade NAO tem todas as linhas
+     * — antes isso aparecia como "N de N linha(s)", um total falso.
+     */
+    void refresh(int rowCount, long execMs, long fetchMs, boolean hasMore, String incompleteReason) {
         lastRowCount = rowCount;
         lastExecMs = execMs;
         lastFetchMs = fetchMs;
         lastHasMore = hasMore;
-        if (!hasMore) {
+        lastIncompleteReason = hasMore ? null : incompleteReason;
+        if (!hasMore && lastIncompleteReason == null) {
             // Cursor esgotado (rolou ate o fim ou clicou "Carregar tudo") —
             // rowCount JA E o total exato, nao precisa mais perguntar.
             lastKnownTotal = (long) rowCount;
@@ -402,11 +419,23 @@ final class ResultStatusBar {
         return COUNT_FORMAT.format(n);
     }
 
+    private static String escapeHtml(String s) {
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+
     /** Recompoe o texto da contagem a partir do ultimo {@link #refresh} + {@link #lastKnownTotal}, se houver. */
     private void refreshInfoText() {
-        String countPart = (lastKnownTotal != null)
-                ? formatCount(lastRowCount) + " de " + formatCount(lastKnownTotal) + " linha(s)"
-                : formatCount(lastRowCount) + (lastHasMore ? " linhas carregadas" : " linha(s)");
+        String countPart;
+        if (lastKnownTotal != null) {
+            countPart = formatCount(lastRowCount) + " de " + formatCount(lastKnownTotal) + " linha(s)";
+        } else if (lastIncompleteReason != null) {
+            countPart = formatCount(lastRowCount) + " linhas carregadas (parcial)";
+        } else {
+            countPart = formatCount(lastRowCount) + (lastHasMore ? " linhas carregadas" : " linha(s)");
+        }
+        info.setToolTipText(lastIncompleteReason == null ? null
+                : "<html>A leitura deste resultado foi encerrada antes do fim:<br><b>" + escapeHtml(lastIncompleteReason)
+                        + "</b><br>Execute a consulta de novo para ver as linhas restantes.</html>");
         info.setText(countPart
                 + "   ·   execucao " + formatCount(lastExecMs) + " ms"
                 + "   ·   busca " + formatCount(lastFetchMs) + " ms");

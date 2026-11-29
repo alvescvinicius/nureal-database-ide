@@ -28,7 +28,6 @@ import java.awt.GridBagLayout;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
-import java.io.IOException;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.SQLException;
@@ -63,6 +62,7 @@ import javax.swing.SwingUtilities;
 import javax.swing.SwingWorker;
 
 import com.nureal.ide.compartilhado.concorrencia.AppExecutors;
+import com.nureal.ide.compartilhado.memoria.MemoryGuard;
 import javax.swing.filechooser.FileNameExtensionFilter;
 import javax.swing.table.DefaultTableModel;
 
@@ -131,8 +131,41 @@ public final class ResultsAreaController {
 	 */
 	private final Set<SqlExecutionEngine.ResultCursor> loadingCursors = new HashSet<>();
 
+	/** Verifica a cada minuto se ha cursor de paginacao esquecido aberto — ver {@link #expireIdleCursors}. */
+	private final javax.swing.Timer idleCursorTimer = new javax.swing.Timer(60_000, e -> expireIdleCursors());
+
 	public ResultsAreaController(MainWindow owner) {
 		this.owner = owner;
+		idleCursorTimer.start();
+	}
+
+	/**
+	 * Conteudo de uma aba de resultado de grade, montado so quando a aba e
+	 * aberta pela primeira vez (ver {@link #ensureTabBuilt}): um script com
+	 * dezenas de SELECTs montava dezenas de grades completas de uma vez na
+	 * thread da interface — a janela congelava ate terminar.
+	 */
+	private static final class LazyGrid extends JPanel {
+		private static final long serialVersionUID = 1L;
+		private final transient QueryResult result;
+		private boolean built;
+
+		LazyGrid(QueryResult result) {
+			super(new BorderLayout());
+			this.result = result;
+		}
+	}
+
+	private void ensureTabBuilt(int index) {
+		if (index < 0 || index >= resultTabs.getTabCount()) {
+			return;
+		}
+		if (resultTabs.getComponentAt(index) instanceof LazyGrid lazy && !lazy.built) {
+			lazy.built = true;
+			lazy.add(buildGridPanel(lazy.result), BorderLayout.CENTER);
+			lazy.revalidate();
+			lazy.repaint();
+		}
 	}
 
 	// ---------- Casca visual ----------
@@ -148,6 +181,7 @@ public final class ResultsAreaController {
 		// de conexao/terminal, nao mais um estilo "card" (pilula preenchida)
 		// so nesta tira.
 		resultTabs.putClientProperty("JTabbedPane.minimumTabWidth", 96);
+		resultTabs.addChangeListener(e -> ensureTabBuilt(resultTabs.getSelectedIndex()));
 		resultTabs.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
@@ -396,7 +430,7 @@ public final class ResultsAreaController {
 				if (r.cursor() != null && !r.cursor().exhausted && !openCursors.contains(r.cursor())) {
 					openCursors.add(r.cursor());
 				}
-				content = buildGridPanel(r);
+				content = new LazyGrid(r);
 				grids++;
 			} else {
 				JTextArea area = new JTextArea(r.message() + "\n\n(executado em " + r.execMs() + " ms)");
@@ -420,6 +454,7 @@ public final class ResultsAreaController {
 		}
 		if (resultTabs.getTabCount() > 0) {
 			resultTabs.setSelectedIndex(0);
+			ensureTabBuilt(0); // se a selecao ja era 0, o ChangeListener nao dispara
 			showResultsCard();
 		} else {
 			showEmptyState();
@@ -460,7 +495,7 @@ public final class ResultsAreaController {
 				toClose.add(cursor);
 			}
 		}
-		closeInBackground(toClose);
+		closeInBackground(toClose, "aba fechada", null);
 	}
 
 	/**
@@ -486,16 +521,35 @@ public final class ResultsAreaController {
 		return detached;
 	}
 
-	/** Fecha cursores fora da EDT (fechar pode ir ao servidor: cursor do MySQL, COMMIT da leitura no Postgres). */
-	static void closeInBackground(List<SqlExecutionEngine.ResultCursor> cursors) {
+	/**
+	 * Fecha cursores fora da EDT (fechar pode ir ao servidor: cursor do MySQL,
+	 * COMMIT da leitura no Postgres; e espera uma pagina em leitura terminar).
+	 * {@code reason}: por que a leitura parou antes do fim (barra do
+	 * resultado). {@code afterOnEdt}: opcional, roda na EDT depois.
+	 */
+	static void closeInBackground(List<SqlExecutionEngine.ResultCursor> cursors, String reason, Runnable afterOnEdt) {
 		if (cursors.isEmpty()) {
 			return;
 		}
-		AppExecutors.QUERIES.execute(() -> cursors.forEach(SqlExecutionEngine.ResultCursor::close));
+		AppExecutors.QUERIES.execute(() -> {
+			cursors.forEach(c -> c.abandon(reason));
+			if (afterOnEdt != null) {
+				SwingUtilities.invokeLater(afterOnEdt);
+			}
+		});
 	}
 
 	public void rememberTab(SqlEditorPane tab, List<QueryResult> results) {
-		resultsByTab.put(tab, results);
+		List<QueryResult> previous = resultsByTab.put(tab, results);
+		if (previous != null && previous != results) {
+			// Os resultados anteriores desta aba saem de cena: solta o callback
+			// da barra de status de cada um — ele prendia a grade e o modelo
+			// INTEIRO na memoria (vazamento a cada reexecucao da aba, so
+			// limpo ao fechar a aba).
+			for (QueryResult old : previous) {
+				statusRefreshByResult.remove(old);
+			}
+		}
 	}
 
 	public List<QueryResult> resultsFor(SqlEditorPane tab) {
@@ -520,8 +574,18 @@ public final class ResultsAreaController {
 
 		ResultStatusBar resultStatusBar = new ResultStatusBar();
 		grid.keepSelectionOnFocusTo(resultStatusBar.asComponent());
-		Runnable refresh = () -> resultStatusBar.refresh(r.model().getRowCount(), r.execMs(), r.fetchMs(),
-				r.cursor() != null && !r.cursor().exhausted);
+		Runnable refresh = () -> {
+			SqlExecutionEngine.ResultCursor c = r.cursor();
+			// Sem mais nada a ler MAS sem ter chegado ao fim (cursor fechado ao
+			// reexecutar, por inatividade, erro...): a barra diz "parcial", em
+			// vez de anunciar as linhas carregadas como se fossem o total.
+			String partial = (c != null && c.exhausted && !c.isComplete())
+					? java.util.Objects.requireNonNullElse(c.incompleteReason(),
+							"leitura encerrada antes do fim do resultado")
+					: null;
+			resultStatusBar.refresh(r.model().getRowCount(), r.execMs(), r.fetchMs(), c != null && !c.exhausted,
+					partial);
+		};
 		// Guardado pra #exportAfterEnsuringLoaded/#loadAllSequentially
 		// conseguirem repassar pro #loadAll mesmo chamando de fora deste
 		// metodo — ver javadoc de #statusRefreshByResult.
@@ -544,7 +608,10 @@ public final class ResultsAreaController {
 				// ResultStatusBar#setLoadAllBusy, que troca o texto/mantem o
 				// botao clicavel enquanto ocupado).
 				if (loadAllWorker[0] != null) {
-					loadAllWorker[0].cancel(true);
+					// false: a leitura para sozinha na proxima linha e aplica o
+					// que ja leu (ver #loadAll) — interromper a thread podia
+					// perder linhas ja tiradas do cursor.
+					loadAllWorker[0].cancel(false);
 				}
 				return;
 			}
@@ -562,18 +629,14 @@ public final class ResultsAreaController {
 			}
 			busy[0] = true;
 			resultStatusBar.setLoadAllBusy(true);
-			loadAllWorker[0] = loadAll(r, () -> {
+			// onFinished (nao o refresh de cada lote) libera o "ocupado": a
+			// leitura pode terminar sem esgotar o cursor (cancelada, parada
+			// por memoria) e a grade tem que voltar a paginar normalmente.
+			loadAllWorker[0] = loadAll(r, refresh, () -> {
+				busy[0] = false;
+				resultStatusBar.setLoadAllBusy(false);
+				loadAllWorker[0] = null;
 				refresh.run();
-				// loadAll so termina de verdade quando o cursor esgota OU o
-				// carregamento e cancelado (ver #loadAll); ate la cada
-				// "chunk" publicado chama refresh tambem, entao so libera o
-				// "ocupado" quando o cursor JA estiver esgotado/fechado (nao
-				// no meio do caminho).
-				if (r.cursor() == null || r.cursor().exhausted) {
-					busy[0] = false;
-					resultStatusBar.setLoadAllBusy(false);
-					loadAllWorker[0] = null;
-				}
 			});
 		});
 		installAutoLoadOnScroll(grid, r, refresh, busy);
@@ -612,8 +675,8 @@ public final class ResultsAreaController {
 				return;
 			}
 			SqlExecutionEngine.ResultCursor cursor = r.cursor();
-			if (cursor == null || cursor.exhausted) {
-				return;
+			if (cursor == null || cursor.exhausted || loadingCursors.contains(cursor)) {
+				return; // nada a ler, ou um "Carregar tudo" (ex.: de um export) ja esta lendo
 			}
 			java.awt.Adjustable bar = e.getAdjustable();
 			boolean nearBottom = bar.getValue() + bar.getVisibleAmount() >= bar.getMaximum() - SCROLL_LOAD_THRESHOLD_PX;
@@ -645,26 +708,18 @@ public final class ResultsAreaController {
 	 */
 	private void showExactTotal(QueryResult r, ResultStatusBar resultStatusBar, boolean[] busy) {
 		SqlExecutionEngine.ResultCursor cursor = r.cursor();
-		if (cursor == null || busy[0]) {
+		if (cursor == null || cursor.exhausted || busy[0]) {
 			return;
 		}
-		String sql = r.sql().strip();
-		if (sql.endsWith(";")) {
-			sql = sql.substring(0, sql.length() - 1);
-		}
-		// Quebras de linha em volta: um comentario de linha no fim da consulta
-		// ("... -- obs") engolia o ") AS contagem_ide" e a contagem dava erro
-		// de sintaxe.
-		String countSql = "SELECT COUNT(*) FROM (\n" + sql + "\n) AS contagem_ide";
 		busy[0] = true;
 		resultStatusBar.setExactTotalBusy(true);
 		AppExecutors.QUERIES.execute(new SwingWorker<Long, Void>() {
 			@Override
 			protected Long doInBackground() throws SQLException {
-				try (Statement st = cursor.st.getConnection().createStatement();
-						ResultSet rs = st.executeQuery(countSql)) {
-					return rs.next() ? rs.getLong(1) : null;
-				}
+				// Na conexao e sob a trava do cursor (nunca junto com uma pagina,
+				// o keep-alive ou a proxima execucao do terminal) e, numa
+				// transacao de leitura, protegido por SAVEPOINT — ver countRows.
+				return SqlExecutionEngine.countRows(cursor, r.sql());
 			}
 
 			@Override
@@ -741,7 +796,7 @@ public final class ResultsAreaController {
 		resultStatusBar.onSaveChanges(() -> applyPendingChanges(editController, grid, resultStatusBar, refreshEditUi));
 		resultStatusBar.onGenerateSql(() -> showPendingSql(editController, grid));
 
-		tryEnableEditing(schemaName, model, () -> {
+		tryEnableEditing(schemaName, model, editController, () -> {
 			resultStatusBar.showEditControls(true);
 			resultStatusBar.setEditModeOn(false);
 			refreshEditUi.run();
@@ -754,16 +809,29 @@ public final class ResultsAreaController {
 	 * {@link #uniqueSourceTable}) e essa tabela tem ao menos uma coluna de PK
 	 * PRESENTE no resultado.
 	 */
-	private void tryEnableEditing(String schemaName, ResultTableModel model, Runnable onEnabled) {
-		if (schemaName == null) {
+	private void tryEnableEditing(String schemaName, ResultTableModel model, GridEditController editController,
+			Runnable onEnabled) {
+		// Conexao capturada AGORA: se o usuario trocar de conexao enquanto os
+		// metadados carregam, o retorno nao pode ir buscar a tabela na outra.
+		tryEnableEditing(schemaName, model, editController, owner.connectionManager(), onEnabled);
+	}
+
+	private void tryEnableEditing(String schemaName, ResultTableModel model, GridEditController editController,
+			com.nureal.ide.conexao.ConexaoAtivaPort mgr, Runnable onEnabled) {
+		if (schemaName == null || mgr == null) {
 			return; // workspace "sem conexao" (SCRATCH) nunca tem metadados de tabela
+		}
+		if (model.editController() != editController || editController.isEditable()) {
+			// Grade remontada (troca de aba/zoom/tema): a grade nova tem o
+			// proprio pedido. Ou ja habilitada: nada a fazer.
+			return;
 		}
 		String table = uniqueSourceTable(model);
 		if (table == null) {
 			return;
 		}
-		TableDetails details = owner.tableMetadataCache().get(owner.connectionManager(), schemaName, table,
-				() -> tryEnableEditing(schemaName, model, onEnabled));
+		TableDetails details = owner.tableMetadataCache().get(mgr, schemaName, table,
+				() -> tryEnableEditing(schemaName, model, editController, mgr, onEnabled));
 		if (details == null) {
 			return; // ainda carregando; o callback acima tenta de novo quando terminar
 		}
@@ -771,7 +839,7 @@ public final class ResultsAreaController {
 		if (target == null) {
 			return; // sem PK conhecida presente no resultado
 		}
-		model.editController().enable(target);
+		editController.enable(target);
 		onEnabled.run();
 	}
 
@@ -986,79 +1054,101 @@ public final class ResultsAreaController {
 
 	// ---------- Paginacao sob demanda ----------
 
-	/** Le ate {@code max} linhas do cursor em segundo plano e entao chama {@code refresh}. */
+	/**
+	 * Aplica na grade (EDT) as linhas recem-lidas de {@code c}. Chamado pelo
+	 * {@code sink} de {@link SqlExecutionEngine.ResultCursor#fetch} — ainda sob
+	 * a trava do cursor, e por isso com {@code invokeAndWait}: as paginas
+	 * entram na grade na MESMA ordem em que sairam do banco, mesmo com a
+	 * rolagem e o "Carregar tudo" lendo do mesmo cursor, e a thread de leitura
+	 * nunca corre na frente da interface (cada lote espera ser aplicado antes
+	 * do proximo — a janela continua respondendo entre um lote e outro).
+	 */
+	private void applyRows(QueryResult r, SqlExecutionEngine.ResultCursor c, List<Vector<Object>> rows,
+			Runnable refresh) {
+		Runnable apply = () -> {
+			// A aba pode ter sido fechada/reexecutada (ver #forgetTab/
+			// #detachCursors) enquanto esta leitura rodava: nao mexe num
+			// modelo que ninguem mais exibe.
+			if (!openCursors.contains(c)) {
+				return;
+			}
+			int before = r.model().getRowCount();
+			r.model().addRows(rows);
+			GridEditController edit = r.model().editController();
+			if (edit != null) {
+				edit.onRowsAppended(before);
+			}
+			if (refresh != null) {
+				refresh.run();
+			}
+		};
+		try {
+			SwingUtilities.invokeAndWait(apply);
+		} catch (InterruptedException ie) {
+			Thread.currentThread().interrupt();
+			SwingUtilities.invokeLater(apply); // nunca perde as linhas ja lidas do cursor
+		} catch (java.lang.reflect.InvocationTargetException ite) {
+			com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao aplicar linhas na grade", ite.getCause());
+		}
+	}
+
+	/** Le ate {@code max} linhas do cursor em segundo plano e entao chama {@code refresh} (sempre, mesmo sem ler nada). */
 	private void loadPage(QueryResult r, int max, Runnable refresh) {
 		SqlExecutionEngine.ResultCursor c = r.cursor();
 		if (c == null || c.exhausted) {
+			refresh.run();
 			return;
 		}
-		AppExecutors.QUERIES.execute(new SwingWorker<List<Vector<Object>>, Void>() {
+		AppExecutors.QUERIES.execute(new SwingWorker<Boolean, Void>() {
 			@Override
-			protected List<Vector<Object>> doInBackground() throws SQLException {
-				int cols = r.model().getColumnCount();
-				List<Vector<Object>> rows = new ArrayList<>();
-				try {
-					while (rows.size() < max && c.rs.next()) {
-						Vector<Object> row = new Vector<>(cols);
-						for (int i = 1; i <= cols; i++) {
-							row.add(c.rs.getObject(i));
-						}
-						rows.add(row);
-					}
-				} catch (SQLException ex) {
-					c.close();
-					throw ex;
+			protected Boolean doInBackground() throws SQLException {
+				if (MemoryGuard.isLow()) {
+					return Boolean.FALSE; // nao busca mais: a grade ja ocupa quase toda a memoria
 				}
-				if (rows.size() < max) {
-					// Fim do resultado: fecha aqui, fora da EDT (pode ir ao servidor).
-					c.close();
-				}
-				return rows;
+				c.fetch(max, null, rows -> applyRows(r, c, rows, null));
+				return Boolean.TRUE;
 			}
 
 			@Override
 			protected void done() {
-				// A aba pode ter sido fechada (ver MainWindow#closeOpenCursors)
-				// enquanto esta consulta em segundo plano ainda rodava — nesse
-				// caso o cursor ja foi removido de openCursors, e aplicar o
-				// resultado mutaria um ResultTableModel que ninguem mais exibe.
-				if (!openCursors.contains(c)) {
-					return;
-				}
 				try {
-					List<Vector<Object>> rows = get();
-					int before = r.model().getRowCount();
-					// addRows (nao addRow em loop): UM evento de mudanca pra
-					// pagina inteira, nao um por linha.
-					r.model().addRows(rows);
-					r.model().editController().onRowsAppended(before);
-					if (rows.size() < max) {
-						c.exhausted = true;
-						openCursors.remove(c);
+					if (!get()) {
+						owner.statusBar().setText(" Memoria quase cheia (" + MemoryGuard.usageLabel()
+								+ "): a grade parou de buscar mais linhas. Feche resultados que nao usa mais.");
 					}
 				} catch (Exception ex) {
 					Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
 					com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao carregar mais linhas", ex);
-					c.exhausted = true;
-					openCursors.remove(c);
 					owner.statusBar().setText(" Erro ao carregar mais linhas: " + cause.getMessage());
+				}
+				if (c.exhausted) {
+					openCursors.remove(c);
 				}
 				refresh.run();
 			}
 		});
 	}
 
-	/**
-	 * Tamanho do BLOCO lido de cada vez por {@link #loadAll} — le e publica
-	 * em lotes deste tamanho (nao linha a linha), pra dar um ritmo previsivel
-	 * de atualizacao da grade em resultados muito grandes: cada lote vira
-	 * UMA insercao em massa no modelo (ver {@link ResultTableModel#addRows})
-	 * e UM refresh da barra de status, em vez de depender so do agrupamento
-	 * implicito (e imprevisivel, varia conforme a velocidade relativa do
-	 * banco vs. da EDT) que o proprio {@code SwingWorker#publish} ja faz
-	 * quando chamado linha a linha.
-	 */
+	/** Menor lote lido de cada vez por {@link #loadAll}. */
 	private static final int LOAD_ALL_BULK_SIZE = 500;
+
+	/** Maior lote lido de cada vez por {@link #loadAll} (limita o tempo de cada aplicacao na EDT). */
+	private static final int LOAD_ALL_MAX_BULK_SIZE = 50_000;
+
+	/**
+	 * Tamanho do proximo lote do "Carregar tudo": cresce junto com o que ja
+	 * esta na grade (~1/12), entre {@link #LOAD_ALL_BULK_SIZE} e
+	 * {@link #LOAD_ALL_MAX_BULK_SIZE}. Com ordenacao/filtro ativos, o
+	 * {@code TableRowSorter} refaz o trabalho sobre a grade INTEIRA a cada
+	 * insercao — com lotes fixos de 500 isso ficava quadratico (um resultado
+	 * de 1 milhao de linhas ordenado virava milhares de reordenacoes); com
+	 * lotes proporcionais o custo total fica perto de uma unica ordenacao.
+	 * Abaixo de 10% do total o sorter ainda faz uma insercao "intercalada"
+	 * (barata) em vez de reordenar tudo.
+	 */
+	static int loadAllBatchSize(int alreadyLoaded) {
+		return Math.max(LOAD_ALL_BULK_SIZE, Math.min(LOAD_ALL_MAX_BULK_SIZE, alreadyLoaded / 12));
+	}
 
 	/** A partir de quantas linhas JA CARREGADAS "Carregar tudo" passa a pedir confirmacao — ver {@link #confirmLoadAll}. */
 	private static final int LOAD_ALL_WARN_THRESHOLD_ROWS = 5_000;
@@ -1067,62 +1157,37 @@ public final class ResultsAreaController {
 	private boolean confirmLoadAll() {
 		int ok = JOptionPane.showConfirmDialog(owner,
 				"Este resultado ja tem varias linhas carregadas. Carregar TODAS as linhas restantes pode ser lento "
-						+ "e usar bastante memoria, dependendo do tamanho da consulta.\n\nContinuar?",
+						+ "e usar bastante memoria, dependendo do tamanho da consulta.\n"
+						+ "(O carregamento para sozinho se a memoria da aplicacao ficar quase cheia.)\n\nContinuar?",
 				"Carregar todas as linhas", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		return ok == JOptionPane.YES_OPTION;
 	}
 
 	/**
-	 * Le todas as linhas restantes do cursor em segundo plano, em blocos de
-	 * {@link #LOAD_ALL_BULK_SIZE} — cancelavel (ver {@code isCancelled()} no
-	 * loop abaixo, checado a cada linha: a leitura de um {@code ResultSet}
-	 * JDBC nao reage sozinha a {@code SwingWorker#cancel}, precisa ser
-	 * checada explicitamente). Devolve o {@link SwingWorker} pra quem chamou
-	 * poder cancela-lo depois (ver o botao "Cancelar" ligado a ele em
-	 * {@link #buildGridPanel}) — pedido explicito do usuario ("preciso de um
-	 * botao cancelar quando estiver carregando tudo").
+	 * Le todas as linhas restantes do cursor em segundo plano, em lotes (ver
+	 * {@link #loadAllBatchSize}), aplicando cada lote na grade antes de ler o
+	 * proximo (ver {@link #applyRows}). Devolve o {@link SwingWorker} para
+	 * quem chamou poder cancela-lo — com {@code cancel(false)}: a leitura
+	 * confere o cancelamento a cada linha e para sozinha, aplicando o que ja
+	 * leu (interromper a thread no meio de um lote podia perder linhas ja
+	 * tiradas do cursor).
 	 * <p>
-	 * Cada bloco e aplicado no modelo com {@code SwingUtilities#invokeAndWait}
-	 * (nao mais {@code publish}/{@code process}) — driver MySQL Connector/J
-	 * ja traz o {@code ResultSet} INTEIRO pro cliente antes de devolver
-	 * (nao e streaming por padrao), entao o loop abaixo consegue ler MILHOES
-	 * de linhas em segundos, publicando blocos muito mais rapido do que a
-	 * EDT consegue absorver — {@code publish}/{@code process} so AGRUPAM
-	 * chamadas rapidas demais numa so, mas nao FREIAM quem publica; pra um
-	 * resultado grande o suficiente, isso podia significar dezenas de milhares
-	 * de linhas chegando de uma vez num UNICO {@code process()}, travando a
-	 * EDT (e a janela inteira, incluindo o proprio botao "Cancelar") pelo
-	 * tempo que essa insercao gigante levasse — bug relatado pelo usuario
-	 * ("quando clico pra carregar tudo trava e nao consigo mexer em nada").
-	 * {@code invokeAndWait} forca a thread de fundo a ESPERAR cada bloco ser
-	 * aplicado antes de ler o proximo — a EDT sempre tem a chance de
-	 * processar outros eventos (incluindo um clique em "Cancelar") entre um
-	 * bloco e outro, e o trabalho de cada despacho na EDT fica limitado ao
-	 * tamanho de UM bloco.
-	 */
-	private SwingWorker<Void, Void> loadAll(QueryResult r, Runnable refresh) {
-		return loadAll(r, refresh, null);
-	}
-
-	/**
-	 * Mesma coisa que {@link #loadAll(QueryResult, Runnable)}, mas com um
-	 * callback extra {@code onFinished} — rodado no fim de {@code done()}
-	 * (cancelado, com erro ou concluido, sempre), DEPOIS de {@code refresh}.
-	 * Usado por {@link #exportAfterEnsuringLoaded} pra so exportar DEPOIS
-	 * que o carregamento completo (pedido pelo usuario antes de exportar)
-	 * de fato terminar — {@code null} quando ninguem precisa saber (uso
-	 * normal do botao "Carregar tudo", ver o outro overload).
+	 * Cancelar ou parar por memoria NAO fecha mais o cursor: as linhas ja
+	 * carregadas ficam, e a rolagem/"Carregar tudo" continuam de onde
+	 * pararam. So erro de leitura (ou o fim do resultado) fecha.
+	 * <p>
+	 * {@code onFinished}: rodado na EDT quando a leitura termina de verdade
+	 * (concluida, cancelada, parada por memoria ou com erro) — DEPOIS da
+	 * ultima linha aplicada. Usado pelo botao (liberar o "ocupado") e por
+	 * {@link #exportAfterEnsuringLoaded} (exportar so depois de carregar).
 	 */
 	private SwingWorker<Void, Void> loadAll(QueryResult r, Runnable refresh, Runnable onFinished) {
 		SqlExecutionEngine.ResultCursor c = r.cursor();
 		if (c == null || c.exhausted || !loadingCursors.add(c)) {
 			// !loadingCursors.add(c): ja tinha um "carregar tudo" deste MESMO
 			// cursor em andamento (ver javadoc de #loadingCursors) — nao
-			// inicia uma segunda leitura concorrente. onFinished ainda roda
-			// (ex.: o export nao pode ficar esperando pra sempre), mas o
-			// resultado exportado pode nao estar 100% completo neste caso
-			// raro de dois gatilhos quase simultaneos — aceito em troca de
-			// nunca corromper o Statement/ResultSet compartilhado.
+			// inicia um segundo. onFinished ainda roda (ex.: o export nao pode
+			// ficar esperando pra sempre).
 			if (onFinished != null) {
 				onFinished.run();
 			}
@@ -1130,95 +1195,112 @@ public final class ResultsAreaController {
 		}
 		owner.statusBar().setText(" Carregando todas as linhas...");
 		SwingWorker<Void, Void> worker = new SwingWorker<>() {
-			private void applyBatch(List<Vector<Object>> batch) throws Exception {
-				SwingUtilities.invokeAndWait(() -> {
-					// Mesmo guard de #loadPage: a aba pode ter sido fechada
-					// enquanto este "carregar tudo" ainda rodava em segundo
-					// plano — sem isto, cada leva de linhas continuaria sendo
-					// aplicada a um modelo que ninguem mais exibe.
-					if (!openCursors.contains(c)) {
-						return;
-					}
-					int before = r.model().getRowCount();
-					r.model().addRows(batch);
-					r.model().editController().onRowsAppended(before);
-					refresh.run();
-				});
-			}
-
 			@Override
-			protected Void doInBackground() throws Exception {
-				int cols = r.model().getColumnCount();
-				List<Vector<Object>> batch = new ArrayList<>(LOAD_ALL_BULK_SIZE);
-				while (!isCancelled() && c.rs.next()) {
-					Vector<Object> row = new Vector<>(cols);
-					for (int i = 1; i <= cols; i++) {
-						row.add(c.rs.getObject(i));
+			protected Void doInBackground() {
+				String stoppedByMemory = null;
+				Exception failure = null;
+				try {
+					while (!isCancelled() && !c.exhausted) {
+						if (MemoryGuard.isLow()) {
+							stoppedByMemory = MemoryGuard.usageLabel();
+							break;
+						}
+						c.fetch(loadAllBatchSize(r.model().getRowCount()), this::isCancelled,
+								rows -> applyRows(r, c, rows, refresh));
 					}
-					batch.add(row);
-					if (batch.size() >= LOAD_ALL_BULK_SIZE) {
-						applyBatch(batch);
-						batch = new ArrayList<>(LOAD_ALL_BULK_SIZE);
-					}
+				} catch (Exception ex) {
+					failure = ex;
 				}
-				// Mesmo cancelado, aplica o que ja tinha lido no bloco atual
-				// — o usuario ve as linhas que ja tinham sido buscadas do
-				// banco antes do cancelamento, nao as perde por estarem
-				// "no meio" de um bloco incompleto.
-				if (!batch.isEmpty()) {
-					applyBatch(batch);
-				}
-				return null;
-			}
-
-			@Override
-			protected void done() {
-				boolean stillOpen = openCursors.contains(c);
+				// Fim tratado AQUI (nao em done()): done() roda na hora do
+				// cancel, antes do ultimo lote ser aplicado; isto roda depois.
 				boolean cancelled = isCancelled();
-				// Cancelado ou nao, a leitura para AQUI: nao ha como retomar
-				// de forma segura um ResultSet/Statement que ja fechamos no
-				// meio da leitura — trata como esgotado nos dois casos.
-				c.exhausted = true;
-				closeInBackground(List.of(c));
-				openCursors.remove(c);
-				loadingCursors.remove(c);
-				if (!stillOpen) {
-					// Aba fechada durante o carregamento: mesmo assim avisa
-					// quem estava esperando (ver #exportAfterEnsuringLoaded) —
-					// sem isto, um "sim, carregar tudo antes de exportar"
-					// nunca terminaria se a aba fosse fechada no meio.
-					if (onFinished != null) {
-						onFinished.run();
-					}
-					return;
-				}
-				if (cancelled) {
-					owner.statusBar()
-							.setText(" Carregamento cancelado (" + r.model().getRowCount() + " linhas carregadas).");
-				} else {
-					try {
-						get();
-						owner.statusBar().setText(" Todas as linhas carregadas (" + r.model().getRowCount() + ").");
-					} catch (Exception ex) {
-						com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao carregar linhas", ex);
-						owner.statusBar().setText(" Erro ao carregar linhas: " + ex.getMessage());
-					}
-				}
-				refresh.run();
-				if (onFinished != null) {
-					onFinished.run();
-				}
+				String memory = stoppedByMemory;
+				Exception error = failure;
+				SwingUtilities.invokeLater(() -> finishLoadAll(r, c, refresh, onFinished, cancelled, memory, error));
+				return null;
 			}
 		};
 		AppExecutors.QUERIES.execute(worker);
 		return worker;
 	}
 
+	/** Fecho do {@link #loadAll} na EDT: mensagens, estado do cursor e {@code onFinished}. */
+	private void finishLoadAll(QueryResult r, SqlExecutionEngine.ResultCursor c, Runnable refresh,
+			Runnable onFinished, boolean cancelled, String stoppedByMemory, Exception error) {
+		loadingCursors.remove(c);
+		boolean stillShown = openCursors.contains(c);
+		if (c.exhausted) {
+			openCursors.remove(c);
+		}
+		if (stillShown) {
+			int rows = r.model().getRowCount();
+			if (error != null) {
+				com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao carregar linhas", error);
+				owner.statusBar().setText(" Erro ao carregar linhas: " + error.getMessage());
+			} else if (stoppedByMemory != null) {
+				owner.statusBar().setText(" Carregamento pausado: memoria quase cheia (" + stoppedByMemory + "), "
+						+ formatRows(rows) + " linhas carregadas.");
+				JOptionPane.showMessageDialog(owner,
+						"O carregamento foi pausado em " + formatRows(rows) + " linhas porque a memoria da aplicacao "
+								+ "esta quase cheia (" + stoppedByMemory + ").\n\n"
+								+ "As linhas ja carregadas continuam na grade (e sao as que seguem para uma exportacao "
+								+ "que estiver aguardando).\nPara resultados deste tamanho, filtre a consulta "
+								+ "(WHERE/LIMIT) ou feche outros resultados e tente de novo.",
+						"Memoria quase cheia", JOptionPane.WARNING_MESSAGE);
+			} else if (cancelled) {
+				owner.statusBar().setText(" Carregamento cancelado (" + formatRows(rows)
+						+ " linhas carregadas — role a grade ou clique em carregar para continuar).");
+			} else {
+				owner.statusBar().setText(" Todas as linhas carregadas (" + formatRows(rows) + ").");
+			}
+			refresh.run();
+		}
+		if (onFinished != null) {
+			onFinished.run();
+		}
+	}
+
+	private static String formatRows(int rows) {
+		return java.text.NumberFormat.getIntegerInstance(new Locale("pt", "BR")).format(rows);
+	}
+
 	public void closeOpenCursors() {
 		List<SqlExecutionEngine.ResultCursor> all = new ArrayList<>(openCursors);
 		openCursors.clear();
 		all.forEach(c -> c.exhausted = true);
-		closeInBackground(all);
+		closeInBackground(all, "conexao encerrada", this::refreshVisibleStatus);
+	}
+
+	/** Cursor de paginacao parado ha mais que isto e fechado — ver {@link #expireIdleCursors}. */
+	static final long CURSOR_IDLE_TIMEOUT_MS = 15 * 60_000L;
+
+	/**
+	 * Fecha cursores de paginacao esquecidos abertos (resultado parcial que
+	 * ninguem rola ha {@link #CURSOR_IDLE_TIMEOUT_MS}): cada um prende recursos
+	 * NO SERVIDOR — no PostgreSQL uma transacao de leitura aberta ("idle in
+	 * transaction", que segura VACUUM e trava DDL de outras sessoes nas
+	 * tabelas lidas), no MySQL um cursor/tabela temporaria. As linhas ja
+	 * carregadas continuam na grade; a barra do resultado passa a dizer que
+	 * ele e parcial e por que.
+	 */
+	private void expireIdleCursors() {
+		List<SqlExecutionEngine.ResultCursor> expired = new ArrayList<>();
+		for (SqlExecutionEngine.ResultCursor c : new ArrayList<>(openCursors)) {
+			if (!loadingCursors.contains(c) && c.idleMillis() >= CURSOR_IDLE_TIMEOUT_MS) {
+				openCursors.remove(c);
+				c.exhausted = true;
+				expired.add(c);
+			}
+		}
+		closeInBackground(expired, "cursor liberado apos " + (CURSOR_IDLE_TIMEOUT_MS / 60_000)
+				+ " min sem uso, para nao prender recursos no banco", this::refreshVisibleStatus);
+	}
+
+	/** Atualiza a barra de cada resultado montado (ex.: depois de fechar cursores em segundo plano). */
+	private void refreshVisibleStatus() {
+		for (Runnable refresh : new ArrayList<>(statusRefreshByResult.values())) {
+			refresh.run();
+		}
 	}
 
 	// ---------- Exportacao ----------
@@ -1323,11 +1405,7 @@ public final class ResultsAreaController {
 		if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".csv")) {
 			file = new File(file.getParentFile(), file.getName() + ".csv");
 		}
-		try {
-			GridExporter.exportCsv(table, file.toPath());
-		} catch (IOException ex) {
-			owner.showError("Falha ao exportar CSV", ex);
-		}
+		GridExporter.exportInBackground(table, file.toPath(), GridExporter.Format.CSV, owner.statusBar()::setText, owner);
 	}
 
 	/**
@@ -1349,11 +1427,8 @@ public final class ResultsAreaController {
 		if (!file.getName().toLowerCase(Locale.ROOT).endsWith(".json")) {
 			file = new File(file.getParentFile(), file.getName() + ".json");
 		}
-		try {
-			GridExporter.exportJson(table, file.toPath());
-		} catch (IOException ex) {
-			owner.showError("Falha ao exportar JSON", ex);
-		}
+		GridExporter.exportInBackground(table, file.toPath(), GridExporter.Format.JSON, owner.statusBar()::setText,
+				owner);
 	}
 
 	private void exportSingle(int idx) {

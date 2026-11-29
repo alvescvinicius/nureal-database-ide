@@ -18,7 +18,6 @@ import javax.swing.filechooser.FileNameExtensionFilter;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
-import java.io.IOException;
 
 /**
  * Menu de contexto (clique direito) de uma CELULA da grade de resultados:
@@ -231,16 +230,11 @@ public final class ResultContextMenu {
         if (!file.getName().toLowerCase(java.util.Locale.ROOT).endsWith("." + extension)) {
             file = new File(file.getParentFile(), file.getName() + "." + extension);
         }
-        try {
-            if ("csv".equals(extension)) {
-                GridExporter.exportCsv(table, file.toPath());
-            } else {
-                GridExporter.exportJson(table, file.toPath());
-            }
-        } catch (IOException ex) {
-            JOptionPane.showMessageDialog(DialogUtil.owner(table), "Falha ao exportar: " + ex.getMessage(),
-                    "Exportar", JOptionPane.ERROR_MESSAGE);
-        }
+        // Gravado fora da thread da interface (ver GridExporter#exportInBackground);
+        // sem barra de status aqui, o resultado so aparece se der erro.
+        GridExporter.exportInBackground(table, file.toPath(),
+                "csv".equals(extension) ? GridExporter.Format.CSV : GridExporter.Format.JSON, msg -> { },
+                DialogUtil.owner(table));
     }
 
     private static JMenuItem item(String text, Runnable action) {

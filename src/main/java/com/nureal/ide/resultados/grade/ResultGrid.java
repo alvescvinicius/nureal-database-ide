@@ -570,18 +570,78 @@ public final class ResultGrid extends JPanel {
     private void updateSelectionSummary() {
         int[] rows = table.getSelectedRows();
         int[] cols = table.getSelectedColumns();
+        int generation = summaryGeneration.incrementAndGet();
+        if (!table.getRowSelectionAllowed() && !table.getColumnSelectionAllowed()) {
+            onSelectionSummary.accept(new SelectionStats(0, 0, null, null, null, null));
+            return;
+        }
+        // No JTable padrao, isCellSelected(r, c) e exatamente "linha r
+        // selecionada E coluna c selecionada" (quando cada tipo de selecao e
+        // permitido) — a selecao e o produto linhas x colunas. Converte para
+        // indices do MODELO aqui (EDT) e soma lendo so o modelo.
+        int[] modelRows = new int[rows.length];
+        for (int i = 0; i < rows.length; i++) {
+            modelRows[i] = table.convertRowIndexToModel(rows[i]);
+        }
+        int[] modelCols = new int[cols.length];
+        for (int i = 0; i < cols.length; i++) {
+            modelCols[i] = table.convertColumnIndexToModel(cols[i]);
+        }
+        long cells = (long) rows.length * cols.length;
+        if (cells <= SUMMARY_SYNC_LIMIT_CELLS) {
+            onSelectionSummary.accept(computeSelectionStats(model, modelRows, modelCols, () -> false));
+            return;
+        }
+        // Selecao enorme (ex.: Ctrl+A numa grade com centenas de milhares de
+        // linhas): somar milhoes de celulas na thread da interface congelava a
+        // janela a cada mudanca de selecao. Mostra ja a contagem e calcula
+        // soma/media/min/max em segundo plano; uma selecao mais nova descarta
+        // o calculo antigo.
+        int count = (int) Math.min(Integer.MAX_VALUE, cells);
+        onSelectionSummary.accept(new SelectionStats(count, 0, null, null, null, null));
+        java.util.function.BooleanSupplier stale = () -> summaryGeneration.get() != generation;
+        com.nureal.ide.compartilhado.concorrencia.AppExecutors.QUERIES.execute(() -> {
+            SelectionStats stats = computeSelectionStats(model, modelRows, modelCols, stale);
+            if (stats != null) {
+                javax.swing.SwingUtilities.invokeLater(() -> {
+                    if (!stale.getAsBoolean()) {
+                        onSelectionSummary.accept(stats);
+                    }
+                });
+            }
+        });
+    }
+
+    /** Acima de quantas celulas selecionadas o resumo e calculado fora da EDT — ver {@link #updateSelectionSummary}. */
+    private static final long SUMMARY_SYNC_LIMIT_CELLS = 50_000;
+
+    /** Geracao da selecao atual: um resumo calculado em segundo plano para uma selecao antiga e descartado. */
+    private final java.util.concurrent.atomic.AtomicInteger summaryGeneration = new java.util.concurrent.atomic.AtomicInteger();
+
+    /**
+     * Contagem e agregados (soma, media, minimo, maximo) dos valores numericos
+     * das celulas {@code modelRows} x {@code modelCols}. So LE o modelo (pode
+     * rodar fora da EDT). {@code null} se {@code stale} disser que o calculo
+     * ficou obsoleto no meio do caminho.
+     */
+    static SelectionStats computeSelectionStats(javax.swing.table.TableModel model, int[] modelRows,
+            int[] modelCols, java.util.function.BooleanSupplier stale) {
         int count = 0;
         int numericCount = 0;
         java.math.BigDecimal sum = java.math.BigDecimal.ZERO;
         java.math.BigDecimal min = null;
         java.math.BigDecimal max = null;
-        for (int row : rows) {
-            for (int col : cols) {
-                if (!table.isCellSelected(row, col)) {
-                    continue;
-                }
+        for (int i = 0; i < modelRows.length; i++) {
+            if ((i & 0x3FF) == 0 && stale.getAsBoolean()) {
+                return null;
+            }
+            int row = modelRows[i];
+            if (row < 0 || row >= model.getRowCount()) {
+                continue;
+            }
+            for (int col : modelCols) {
                 count++;
-                java.math.BigDecimal n = numericValue(table.getValueAt(row, col));
+                java.math.BigDecimal n = numericValue(model.getValueAt(row, col));
                 if (n != null) {
                     sum = sum.add(n);
                     numericCount++;
@@ -593,8 +653,7 @@ public final class ResultGrid extends JPanel {
         java.math.BigDecimal average = numericCount > 0
                 ? sum.divide(java.math.BigDecimal.valueOf(numericCount), java.math.MathContext.DECIMAL64)
                 : null;
-        onSelectionSummary.accept(new SelectionStats(count, numericCount,
-                numericCount > 0 ? sum : null, average, min, max));
+        return new SelectionStats(count, numericCount, numericCount > 0 ? sum : null, average, min, max);
     }
 
     /** {@code null} para qualquer coisa que nao seja um numero (texto, data, nulo, booleano...). */

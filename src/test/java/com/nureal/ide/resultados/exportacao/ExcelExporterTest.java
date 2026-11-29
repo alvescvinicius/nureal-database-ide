@@ -78,6 +78,38 @@ class ExcelExporterTest {
 		}
 	}
 
+	@Test
+	void textoMaiorQueOLimiteDaCelulaECortadoEmVezDeDerrubarAExportacao(@TempDir Path dir) throws Exception {
+		String enorme = "x".repeat(ExcelExporter.MAX_CELL_CHARS + 100);
+		TabelaExportavel tabela = fakeTable(new String[] { "json" }, new Object[][] { { enorme } });
+		File file = dir.resolve("texto-grande.xlsx").toFile();
+
+		ExcelExporter.export(List.of(new ExcelExporter.TableSheet("T", tabela)), file);
+
+		try (XSSFWorkbook wb = new XSSFWorkbook(file)) {
+			String value = wb.getSheet("T").getRow(1).getCell(0).getStringCellValue();
+			assertEquals(ExcelExporter.MAX_CELL_CHARS, value.length());
+			assertTrue(value.endsWith(ExcelExporter.CUT_MARK));
+		}
+	}
+
+	@Test
+	void numeroComMaisDigitosQueODoubleVaiComoTextoSemPerderPrecisao(@TempDir Path dir) throws Exception {
+		TabelaExportavel tabela = fakeTable(new String[] { "id", "valor" },
+				new Object[][] { { 1234567890123456789L, new java.math.BigDecimal("12345678901234567.89") } });
+		File file = dir.resolve("numeros.xlsx").toFile();
+
+		ExcelExporter.export(List.of(new ExcelExporter.TableSheet("N", tabela)), file);
+
+		try (XSSFWorkbook wb = new XSSFWorkbook(file)) {
+			Row row = wb.getSheet("N").getRow(1);
+			assertEquals("1234567890123456789", row.getCell(0).getStringCellValue());
+			assertEquals("12345678901234567.89", row.getCell(1).getStringCellValue());
+		}
+		assertTrue(ExcelExporter.fitsExactlyAsDouble(42L));
+		assertTrue(ExcelExporter.fitsExactlyAsDouble(new java.math.BigDecimal("1234.50")));
+	}
+
 	private static TabelaExportavel fakeTable(String[] columns, Object[][] rows) {
 		return new TabelaExportavel() {
 			@Override
