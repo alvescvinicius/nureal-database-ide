@@ -90,7 +90,7 @@ public final class ResultRecordView extends JPanel {
     private final JPanel fieldsPanel = new JPanel();
     private final JLabel positionLabel = new JLabel();
     private final JButton prevButton = new JButton("< Anterior");
-    private final JButton nextButton = new JButton("Proximo >");
+    private final JButton nextButton = new JButton("Próximo >");
 
     private int currentRow = -1;
 
@@ -180,7 +180,7 @@ public final class ResultRecordView extends JPanel {
                 fieldsPanel.add(buildFieldRow(col, labelWidth));
             }
         } else {
-            JLabel empty = new JLabel("Selecione uma linha na grade (ou use \"Ver como registro\" com uma linha ja selecionada).");
+            JLabel empty = new JLabel("Selecione uma linha na grade (ou use \"Ver como registro\" com uma linha já selecionada).");
             Typography.tertiary(empty);
             empty.setBorder(BorderFactory.createEmptyBorder(6, 4, 6, 4));
             fieldsPanel.add(empty);
@@ -393,7 +393,7 @@ public final class ResultRecordView extends JPanel {
             Object newValue = editor.getCellEditorValue();
             model.setValueAt(newValue, currentRow, col);
         } catch (RuntimeException ex) {
-            AppLogger.warning("Falha ao aplicar edicao no modo registro", ex);
+            AppLogger.warning("Falha ao aplicar edição no modo registro", ex);
         }
     }
 

@@ -134,7 +134,7 @@ final class GridPreferences {
             Files.createDirectories(parent);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - preferencias da grade de resultados\n\n");
+        sb.append("# Nureal Database IDE - preferências da grade de resultados\n\n");
         for (Map.Entry<String, List<String>> entry : sections.entrySet()) {
             sb.append('[').append(entry.getKey()).append("]\n");
             for (String line : entry.getValue()) {

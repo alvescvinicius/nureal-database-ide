@@ -52,7 +52,7 @@ class SqlExecutionEngineCursorTest {
 		SqlExecutionEngine.ResultCursor cursor = results.get(0).cursor();
 		assertTrue(cursor.exhausted);
 		assertFalse(cursor.isComplete());
-		assertTrue(cursor.incompleteReason().contains("instrucao 2"), cursor.incompleteReason());
+		assertTrue(cursor.incompleteReason().contains("instrução 2"), cursor.incompleteReason());
 	}
 
 	@Test

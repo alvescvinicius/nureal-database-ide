@@ -19,7 +19,7 @@ class GlobalErrorHandlerTest {
         String msg = GlobalErrorHandler.userMessage(new RuntimeException("x".repeat(500)));
         assertTrue(msg.length() < 300, msg);
         assertTrue(msg.contains("nureal-ide.log"));
-        assertTrue(GlobalErrorHandler.userMessage(new OutOfMemoryError()).contains("Memoria"));
+        assertTrue(GlobalErrorHandler.userMessage(new OutOfMemoryError()).contains("Memória"));
         assertTrue(GlobalErrorHandler.userMessage(new NullPointerException()).contains("NullPointerException"));
     }
 

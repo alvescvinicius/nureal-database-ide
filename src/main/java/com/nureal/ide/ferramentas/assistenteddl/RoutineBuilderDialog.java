@@ -195,7 +195,7 @@ public final class RoutineBuilderDialog {
             form.add(deterministicCheck, c);
 
             JLabel banner = new JLabel(
-                    "So CRIA (sem modo editar aqui) — para ver o DDL de uma rotina existente use \"Propriedades...\" (aba DDL).");
+                    "Só CRIA (sem modo editar aqui) — para ver o DDL de uma rotina existente use \"Propriedades...\" (aba DDL).");
             Typography.tertiary(banner);
             banner.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
 
@@ -221,10 +221,10 @@ public final class RoutineBuilderDialog {
 
         private JComponent buildTabs() {
             tabs = new JTabbedPane();
-            tabs.addTab("Parametros", buildParamsTab());
+            tabs.addTab("Parâmetros", buildParamsTab());
             tabs.addTab("Corpo", buildBodyTab());
             previewTabIndex = tabs.getTabCount();
-            tabs.addTab("DDL (pre-visualizacao)", buildPreviewTab());
+            tabs.addTab("DDL (pré-visualização)", buildPreviewTab());
             tabs.addChangeListener(e -> {
                 if (tabs.getSelectedIndex() == previewTabIndex) {
                     refreshPreview();
@@ -245,9 +245,9 @@ public final class RoutineBuilderDialog {
             paramsTable.getColumnModel().getColumn(2).setCellEditor(new DefaultCellEditor(new JComboBox<>(TYPES)));
             paramsTable.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
 
-            JButton addRow = new JButton("+ Parametro");
+            JButton addRow = new JButton("+ Parâmetro");
             addRow.addActionListener(a -> paramsModel.addRow(new Object[] { "IN", "", "VARCHAR", "255" }));
-            JButton removeRow = new JButton("- Parametro");
+            JButton removeRow = new JButton("- Parâmetro");
             removeRow.addActionListener(a -> {
                 if (paramsTable.isEditing()) {
                     paramsTable.getCellEditor().stopCellEditing();
@@ -285,7 +285,7 @@ public final class RoutineBuilderDialog {
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
             previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-            JButton refresh = new JButton("Atualizar pre-visualizacao");
+            JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
             copy.addActionListener(a -> {
@@ -364,10 +364,10 @@ public final class RoutineBuilderDialog {
                 throw new SqlBuilderValidationException("Informe o nome da " + ("PROCEDURE".equals(kind) ? "procedure" : "function") + ".");
             }
             if (!SqlIdentifiers.isValid(name)) {
-                throw new SqlBuilderValidationException("Nome invalido: \"" + name + "\". Use letras, numeros e _ (nao pode comecar com numero).");
+                throw new SqlBuilderValidationException("Nome inválido: \"" + name + "\". Use letras, números e _ (não pode começar com número).");
             }
             if (nameTaken != null && nameTaken.test(kind, name)) {
-                throw new SqlBuilderValidationException("Ja existe uma " + ("PROCEDURE".equals(kind) ? "procedure" : "function")
+                throw new SqlBuilderValidationException("Já existe uma " + ("PROCEDURE".equals(kind) ? "procedure" : "function")
                         + " chamada \"" + name + "\".");
             }
             String body = bodyArea.getText().trim();
@@ -399,10 +399,10 @@ public final class RoutineBuilderDialog {
                     continue;
                 }
                 if (name.isEmpty()) {
-                    throw new SqlBuilderValidationException("Ha um parametro sem nome na aba \"Parametros\".");
+                    throw new SqlBuilderValidationException("Ha um parâmetro sem nome na aba \"Parâmetros\".");
                 }
                 if (!SqlIdentifiers.isValid(name)) {
-                    throw new SqlBuilderValidationException("Nome de parametro invalido: \"" + name + "\".");
+                    throw new SqlBuilderValidationException("Nome de parâmetro inválido: \"" + name + "\".");
                 }
                 StringBuilder def = new StringBuilder();
                 // FUNCTION do MySQL nao aceita modo (IN e sempre implicito) —

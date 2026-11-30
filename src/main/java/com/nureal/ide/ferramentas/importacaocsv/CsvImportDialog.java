@@ -105,7 +105,7 @@ public final class CsvImportDialog {
 
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Mapeamento de colunas", buildMappingTab());
-            tabs.addTab("Previa dos dados (ate 20 linhas)", buildPreviewTab());
+            tabs.addTab("Prévia dos dados (até 20 linhas)", buildPreviewTab());
 
             dialog.add(info, BorderLayout.NORTH);
             dialog.add(tabs, BorderLayout.CENTER);
@@ -237,7 +237,7 @@ public final class CsvImportDialog {
                     .toList();
             if (!repetidas.isEmpty()) {
                 JOptionPane.showMessageDialog(dialog,
-                        "Cada coluna de destino so pode receber uma coluna do CSV.\nRepetidas: "
+                        "Cada coluna de destino só pode receber uma coluna do CSV.\nRepetidas: "
                                 + String.join(", ", repetidas),
                         "Importar CSV", JOptionPane.WARNING_MESSAGE);
                 return;

@@ -78,6 +78,14 @@ final class ResultTableHeader {
         header.addMouseListener(buildMouseListener(header, table, sorter, selection, renderer,
                 dragAnchorColumn, allColumnsSelectedAtGestureStart, filterIconHandler));
         header.addMouseMotionListener(buildMouseMotionListener(header, table, selection, renderer, dragAnchorColumn));
+        header.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override
+            public void mouseExited(java.awt.event.MouseEvent e) {
+                if (renderer.setHoverColumn(-1)) {
+                    header.repaint();
+                }
+            }
+        });
 
         table.setTableHeader(header);
         ColumnMetadataPopup.install(table, header, metadataSource);
@@ -249,6 +257,10 @@ final class ResultTableHeader {
                 header.setCursor(Cursor.getPredefinedCursor(overDivider
                         ? Cursor.E_RESIZE_CURSOR
                         : ((overSortZone || overFilterIcon) ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR)));
+                int hovered = (viewColumn >= 0) ? table.getColumnModel().getColumn(viewColumn).getModelIndex() : -1;
+                if (renderer.setHoverColumn(hovered)) {
+                    header.repaint(); // funil/setas aparecem so na coluna sob o mouse
+                }
             }
 
             @Override

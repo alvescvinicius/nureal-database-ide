@@ -52,7 +52,7 @@ public final class ServerStatusDialog {
         }
 
         void show() {
-            dialog = new JDialog(owner, "Variaveis e status do servidor", JDialog.ModalityType.MODELESS);
+            dialog = new JDialog(owner, "Variáveis e status do servidor", JDialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             dialog.setLayout(new BorderLayout());
 
@@ -99,7 +99,7 @@ public final class ServerStatusDialog {
                     model.addRow(row);
                 }
             }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao consultar o servidor:\n" + ex.getMessage(),
-                    "Variaveis e status", JOptionPane.ERROR_MESSAGE));
+                    "Variáveis e status", JOptionPane.ERROR_MESSAGE));
         }
     }
 }

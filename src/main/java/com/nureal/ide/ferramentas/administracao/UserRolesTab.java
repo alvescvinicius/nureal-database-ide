@@ -63,8 +63,8 @@ final class UserRolesTab {
         panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
 
         JLabel note = new JLabel(
-                "<html>Requer MySQL 8+. Lista abaixo e melhor esforco: so mostra roles ja atribuidas a algum "
-                        + "usuario (nao ha um jeito portatil de listar roles nunca atribuidas).</html>");
+                "<html>Requer MySQL 8+. Lista abaixo e melhor esforco: só mostra roles já atribuidas a algum "
+                        + "usuário (não ha um jeito portatil de listar roles nunca atribuidas).</html>");
         Typography.tertiary(note);
 
         rolesList = new JList<>(rolesListModel);
@@ -74,8 +74,8 @@ final class UserRolesTab {
         JButton newRole = new JButton("+ Nova role...");
         JButton deleteRole = new JButton("- Excluir role");
         JButton refreshRoles = new JButton("Atualizar lista");
-        JButton assign = new JButton("Atribuir ao usuario selecionado");
-        JButton unassign = new JButton("Remover do usuario selecionado");
+        JButton assign = new JButton("Atribuir ao usuário selecionado");
+        JButton unassign = new JButton("Remover do usuário selecionado");
         for (JButton b : new JButton[] { newRole, deleteRole, refreshRoles }) {
             Buttons.styleSecondary(b);
         }
@@ -119,7 +119,7 @@ final class UserRolesTab {
                     rolesListModel.addElement(String.valueOf(row[0]));
                 }
             }
-        }, ex -> error("Falha ao listar roles (o servidor pode nao suportar roles — exige MySQL 8+)", ex));
+        }, ex -> error("Falha ao listar roles (o servidor pode não suportar roles — exige MySQL 8+)", ex));
     }
 
     private void onNewRole() {
@@ -138,16 +138,16 @@ final class UserRolesTab {
     private void onDeleteRole() {
         String role = rolesList.getSelectedValue();
         if (role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione uma role na lista.", "Usuarios e privilegios",
+            JOptionPane.showMessageDialog(dialog, "Selecione uma role na lista.", "Usuários e privilégios",
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
-        if (!confirm("Excluir a role \"" + role + "\"? Usuarios que a tinham atribuida perdem os privilegios dela.")) {
+        if (!confirm("Excluir a role \"" + role + "\"? Usuários que a tinham atribuida perdem os privilégios dela.")) {
             return;
         }
         String sql = dialect.dropRoleStatement(role);
         runner.run(List.of(sql), () -> {
-            info("Role \"" + role + "\" excluida.");
+            info("Role \"" + role + "\" excluída.");
             refresh();
         }, ex -> error("Falha ao excluir a role", ex));
     }
@@ -156,14 +156,14 @@ final class UserRolesTab {
         DbUserInfo u = requireSelected();
         String role = rolesList.getSelectedValue();
         if (u == null || role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuario (lista da esquerda) e uma role.",
-                    "Usuarios e privilegios", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
+                    "Usuários e privilégios", JOptionPane.WARNING_MESSAGE);
             return;
         }
         List<String> stmts = List.of(
                 dialect.grantRoleStatement(role, u.user(), u.host()),
                 dialect.setDefaultRoleStatement(role, u.user(), u.host()));
-        runner.run(stmts, () -> info("Role \"" + role + "\" atribuida a " + u.label() + " (ja ativa por padrao)."),
+        runner.run(stmts, () -> info("Role \"" + role + "\" atribuida a " + u.label() + " (já ativa por padrão)."),
                 ex -> error("Falha ao atribuir a role", ex));
     }
 
@@ -171,8 +171,8 @@ final class UserRolesTab {
         DbUserInfo u = requireSelected();
         String role = rolesList.getSelectedValue();
         if (u == null || role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuario (lista da esquerda) e uma role.",
-                    "Usuarios e privilegios", JOptionPane.WARNING_MESSAGE);
+            JOptionPane.showMessageDialog(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
+                    "Usuários e privilégios", JOptionPane.WARNING_MESSAGE);
             return;
         }
         String sql = dialect.revokeRoleStatement(role, u.user(), u.host());
@@ -183,23 +183,23 @@ final class UserRolesTab {
     private DbUserInfo requireSelected() {
         DbUserInfo u = selectedUser.get();
         if (u == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuario na lista.", "Usuarios e privilegios",
+            JOptionPane.showMessageDialog(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
                     JOptionPane.WARNING_MESSAGE);
         }
         return u;
     }
 
     private boolean confirm(String message) {
-        return JOptionPane.showConfirmDialog(dialog, message, "Usuarios e privilegios",
+        return JOptionPane.showConfirmDialog(dialog, message, "Usuários e privilégios",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 
     private void info(String message) {
-        JOptionPane.showMessageDialog(dialog, message, "Usuarios e privilegios", JOptionPane.INFORMATION_MESSAGE);
+        JOptionPane.showMessageDialog(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void error(String prefix, Exception ex) {
-        JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuarios e privilegios",
+        JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
                 JOptionPane.ERROR_MESSAGE);
     }
 }

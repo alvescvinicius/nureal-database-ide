@@ -2,6 +2,7 @@ package com.nureal.ide.historico;
 
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.HtmlText;
+import com.nureal.ide.compartilhado.ui.ListWidth;
 import com.nureal.ide.objetos.TreeHoverTracker;
 import com.nureal.ide.compartilhado.designsystem.IconType;
 import com.nureal.ide.compartilhado.designsystem.Icons;
@@ -25,6 +26,8 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Color;
@@ -36,8 +39,10 @@ import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -59,7 +64,7 @@ public class HistoryPanel extends JPanel {
     private final Consumer<Entry> openAction;
     private final DefaultListModel<Entry> model = new DefaultListModel<>();
     private final JList<Entry> list = new JList<>(model);
-    private final NSearchField search = new NSearchField("Buscar no historico...");
+    private final NSearchField search = new NSearchField("Buscar no histórico...");
     /** Alterna entre a lista e o estado vazio — mesma receita de {@link ConnectionsPanel#buildEmptyState}. */
     private final JPanel listCards = new JPanel(new CardLayout());
     private JLabel emptyTitle;
@@ -67,6 +72,15 @@ public class HistoryPanel extends JPanel {
 
     private List<Entry> all = new ArrayList<>();
     private String activeConnection; // null = workspace "sem conexao" (SCRATCH)
+    /**
+     * SQL em minusculas e previa de uma linha de cada entrada, calculados uma
+     * vez por entrada (nao a cada tecla na busca nem a cada pintura da
+     * celula) — refeitos quando a lista muda ({@link #setAll}).
+     */
+    private final Map<Entry, String> lowerSql = new IdentityHashMap<>();
+    private final Map<Entry, String> previews = new IdentityHashMap<>();
+    /** Debounce da busca: refiltra uma vez depois de uma pausa curta na digitacao, nao a cada tecla. */
+    private final Timer searchDebounce = new Timer(150, e -> applyFilter());
 
     public HistoryPanel(ExecutionHistoryStore store, Consumer<Entry> openAction) {
         super(new BorderLayout(0, 8));
@@ -94,6 +108,8 @@ public class HistoryPanel extends JPanel {
         if (list != null) {
             list.setSelectionBackground(GridTheme.SELECTION_BACKGROUND);
             list.setSelectionForeground(GridTheme.SELECTION_FOREGROUND);
+            // Fonte/tema novos mudam a largura das celulas (ver ListWidth).
+            SwingUtilities.invokeLater(this::applyFilter);
         }
     }
 
@@ -105,7 +121,8 @@ public class HistoryPanel extends JPanel {
      * coluna (revisao de UX).
      */
     private JComponent buildHeader() {
-        search.onTextChange(this::applyFilter);
+        searchDebounce.setRepeats(false);
+        search.onTextChange(searchDebounce::restart);
 
         JPanel header = new JPanel(new BorderLayout(0, 6));
         header.setOpaque(false);
@@ -180,8 +197,8 @@ public class HistoryPanel extends JPanel {
         }
         String query = search.getText() == null ? "" : search.getText().trim();
         if (query.isEmpty()) {
-            emptyTitle.setText("Nenhuma execucao ainda");
-            emptySub.setText("O historico aparece aqui apos rodar uma consulta");
+            emptyTitle.setText("Nenhuma execução ainda");
+            emptySub.setText("O histórico aparece aqui após rodar uma consulta");
         } else {
             emptyTitle.setText("Nenhum resultado");
             emptySub.setText("Nada bate com \"" + query + "\"");
@@ -203,7 +220,7 @@ public class HistoryPanel extends JPanel {
             open.addActionListener(a -> openSelected());
             JMenuItem copy = new JMenuItem("Copiar SQL");
             copy.addActionListener(a -> copySql(entry));
-            JMenuItem delete = new JMenuItem("Remover do historico");
+            JMenuItem delete = new JMenuItem("Remover do histórico");
             delete.addActionListener(a -> deleteSelected(entry));
             menu.add(open);
             menu.add(copy);
@@ -211,7 +228,7 @@ public class HistoryPanel extends JPanel {
             menu.add(delete);
             menu.addSeparator();
         }
-        JMenuItem clearAll = new JMenuItem("Limpar historico desta conexao");
+        JMenuItem clearAll = new JMenuItem("Limpar histórico desta conexão");
         clearAll.addActionListener(a -> clearForActiveConnection());
         menu.add(clearAll);
         menu.show(list, e.getX(), e.getY());
@@ -238,13 +255,13 @@ public class HistoryPanel extends JPanel {
     }
 
     private void clearForActiveConnection() {
-        String label = activeConnection == null ? "sem conexao" : activeConnection;
+        String label = activeConnection == null ? "sem conexão" : activeConnection;
         // WARNING_MESSAGE: mesmo icone usado nas demais confirmacoes de
         // acao irreversivel do app (ver ConnectionsPanel#onDelete) —
         // inconsistencia encontrada numa auditoria pedida pelo usuario.
         int ok = JOptionPane.showConfirmDialog(DialogUtil.owner(this),
-                "Limpar todo o historico de execucoes de \"" + label + "\"? Esta acao nao pode ser desfeita.",
-                "Limpar historico", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                "Limpar todo o histórico de execuções de \"" + label + "\"? Esta ação não pode ser desfeita.",
+                "Limpar histórico", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) {
             return;
         }
@@ -259,51 +276,69 @@ public class HistoryPanel extends JPanel {
     private void reportError(String action, IOException ex) {
         AppLogger.warning("Falha ao " + action + " historico", ex);
         JOptionPane.showMessageDialog(DialogUtil.owner(this),
-                "Nao foi possivel " + action + " o historico:\n" + ex.getMessage(),
-                "Historico", JOptionPane.ERROR_MESSAGE);
+                "Não foi possível " + action + " o histórico:\n" + ex.getMessage(),
+                "Histórico", JOptionPane.ERROR_MESSAGE);
     }
 
     /** Recarrega do disco (chamado apos cada execucao registrada). */
     public void reload() {
         try {
-            all = store.loadAll();
+            setAll(store.loadAll());
         } catch (IOException ex) {
-            all = new ArrayList<>();
-            AppLogger.warning("Falha ao carregar historico de execucoes", ex);
+            setAll(new ArrayList<>());
+            AppLogger.warning("Falha ao carregar histórico de execuções", ex);
         }
         applyFilter();
     }
 
     /** Mostra uma lista ja lida do disco (ver {@code ExecutionHistoryStore#appendAll}) — sem I/O na EDT. */
     public void showEntries(List<Entry> entries) {
-        all = new ArrayList<>(entries);
+        setAll(new ArrayList<>(entries));
         applyFilter();
+    }
+
+    private void setAll(List<Entry> entries) {
+        all = entries;
+        lowerSql.clear();
+        previews.clear();
     }
 
     /** Muda a conexao usada para filtrar a lista (ver SavedQueriesPanel#setActiveConnection). */
     public void setActiveConnection(String connectionName) {
+        if (Objects.equals(this.activeConnection, connectionName)) {
+            return; // mesma conexao (ex.: trocar entre abas dela): a lista ja esta certa
+        }
         this.activeConnection = connectionName;
         applyFilter();
     }
 
     private void applyFilter() {
+        searchDebounce.stop();
         String f = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
         List<Entry> filtered = new ArrayList<>();
         for (Entry e : all) {
             if (!Objects.equals(e.connectionName(), activeConnection)) {
                 continue;
             }
-            if (!f.isEmpty() && !e.sql().toLowerCase(Locale.ROOT).contains(f)) {
+            if (!f.isEmpty() && !lowerSql.computeIfAbsent(e, k -> k.sql().toLowerCase(Locale.ROOT)).contains(f)) {
                 continue;
             }
             filtered.add(e);
         }
         filtered.sort(Comparator.comparingLong(Entry::executedAt).reversed());
+        // Um evento so para a lista inteira (addElement um a um avisava a
+        // JList a cada item) e largura medida so nas celulas mais largas —
+        // ver ListWidth.
+        ListWidth.fitToWidest(list, filtered,
+                e -> previewOf(e).length() + (e.schema() == null ? 0 : e.schema().length() / 2), 6);
         model.clear();
-        for (Entry e : filtered) {
-            model.addElement(e);
-        }
+        model.addAll(filtered);
         updateEmptyState(filtered.isEmpty());
+    }
+
+    /** Previa de uma linha do SQL (ver {@link #previews}). */
+    private String previewOf(Entry e) {
+        return previews.computeIfAbsent(e, k -> EntryRenderer.oneLine(k.sql(), 70));
     }
 
     /** Cartao de cada execucao: bolinha de status + SQL (1 linha) + "ha X · Yms". */
@@ -345,7 +380,7 @@ public class HistoryPanel extends JPanel {
                 // ver #buildList) OU o cinza mudo de sempre fora da selecao.
                 String subColor = HtmlText.hex(isSelected ? GridTheme.SELECTION_FOREGROUND : GridTheme.MUTED_TEXT);
                 String family = getFont().getFamily();
-                String preview = HtmlText.escape(oneLine(e.sql(), 70));
+                String preview = HtmlText.escape(previewOf(e));
                 String meta = RelativeTime.relative(e.executedAt()) + "  ·  " + e.durationMs() + "ms"
                         + (e.schema() != null ? "  ·  " + HtmlText.escape(e.schema()) : "");
                 setText("<html><div style='font-family:" + family + ";line-height:1.5'>"

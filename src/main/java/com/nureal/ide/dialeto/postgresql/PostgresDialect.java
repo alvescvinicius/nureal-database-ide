@@ -115,7 +115,7 @@ public class PostgresDialect implements DatabaseDialect {
     @Override
     public String expiredPasswordHint() {
         return "No PostgreSQL, uma senha expirada (VALID UNTIL) aparece como \"password authentication failed\": "
-                + "o servidor nao deixa entrar nem para troca-la. Peca a um administrador para redefinir "
+                + "o servidor não deixa entrar nem para troca-la. Peca a um administrador para redefinir "
                 + "(ALTER ROLE usuario PASSWORD '...' VALID UNTIL 'infinity').";
     }
 

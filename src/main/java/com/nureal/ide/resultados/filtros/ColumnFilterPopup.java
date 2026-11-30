@@ -24,6 +24,7 @@ import java.awt.Dimension;
 import java.awt.Point;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
+import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
@@ -75,14 +76,23 @@ public final class ColumnFilterPopup {
         Set<String> checkedKeys = new LinkedHashSet<>(initiallyChecked);
 
         DefaultListModel<String> listModel = new DefaultListModel<>();
-        for (String key : allKeys) {
-            listModel.addElement(key);
-        }
+        listModel.addAll(allKeys); // um evento so (addElement um a um avisava a lista a cada valor)
 
         JList<String> list = new JList<>(listModel);
         list.setFixedCellHeight(22); // fixo: evita o JList medir a altura de CADA item (essencial pra virtualizar bem com muitos valores)
         list.setVisibleRowCount(-1);
         list.setCellRenderer(new CheckboxRenderer(valueLabels, checkedKeys));
+        // Largura tambem fixa (a do valor mais largo, medida so nos textos mais
+        // compridos): sem isto a lista media TODOS os valores de novo a cada
+        // letra digitada na busca — com dezenas de milhares de valores
+        // distintos, a busca do autofiltro engasgava.
+        com.nureal.ide.compartilhado.ui.ListWidth.fitToWidest(list, allKeys,
+                key -> valueLabels.get(key).length(), 10);
+        // Textos em minusculas calculados uma vez, na mesma ordem de allKeys.
+        String[] lowerLabels = new String[allKeys.size()];
+        for (int i = 0; i < lowerLabels.length; i++) {
+            lowerLabels[i] = valueLabels.get(allKeys.get(i)).toLowerCase(Locale.ROOT);
+        }
 
         // Sem selecao "de foco" do JList em si — o clique so alterna o
         // checkbox do item (ver abaixo); a selecao nativa do JList nao tem
@@ -134,12 +144,14 @@ public final class ColumnFilterPopup {
         // individuais, que nao existem mais um-a-um).
         search.onTextChange(() -> {
             String needle = search.getText().trim().toLowerCase(Locale.ROOT);
-            listModel.clear();
-            for (String key : allKeys) {
-                if (needle.isEmpty() || valueLabels.get(key).toLowerCase(Locale.ROOT).contains(needle)) {
-                    listModel.addElement(key);
+            List<String> visible = new ArrayList<>();
+            for (int i = 0; i < lowerLabels.length; i++) {
+                if (needle.isEmpty() || lowerLabels[i].contains(needle)) {
+                    visible.add(allKeys.get(i));
                 }
             }
+            listModel.clear();
+            listModel.addAll(visible);
         });
 
         JScrollPane scroll = new JScrollPane(list);

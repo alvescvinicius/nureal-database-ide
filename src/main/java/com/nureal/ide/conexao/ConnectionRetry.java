@@ -131,14 +131,14 @@ public final class ConnectionRetry {
 				if (!isConnectionLost(conn)) {
 					return conn;
 				}
-				last = new SQLException("A conexao obtida do pool nao respondeu.", "08S01");
+				last = new SQLException("A conexão obtida do pool não respondeu.", "08S01");
 			} catch (SQLException ex) {
 				last = ex;
 			}
 			closeQuietly(conn);
 		}
-		String cause = last != null && last.getMessage() != null ? "\n\nUltimo erro: " + last.getMessage() : "";
-		throw new SQLException("A conexao com o banco caiu e nao foi possivel reconectar apos " + MAX_ATTEMPTS
+		String cause = last != null && last.getMessage() != null ? "\n\nÚltimo erro: " + last.getMessage() : "";
+		throw new SQLException("A conexão com o banco caiu e não foi possível reconectar após " + MAX_ATTEMPTS
 				+ " tentativas. Verifique a rede/servidor e tente de novo." + cause, "08001", last);
 	}
 

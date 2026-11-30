@@ -90,7 +90,7 @@ public final class UserManagementDialog {
 
     private static final String LEVEL_GLOBAL = "Global (todo o servidor)";
     private static final String LEVEL_SCHEMA = "Este schema (todas as tabelas)";
-    private static final String LEVEL_TABLE = "Uma tabela especifica";
+    private static final String LEVEL_TABLE = "Uma tabela específica";
 
     private static final class Session {
         private final Window owner;
@@ -142,7 +142,7 @@ public final class UserManagementDialog {
         }
 
         void show() {
-            dialog = new JDialog(owner, "Usuarios e privilegios do servidor", Dialog.ModalityType.APPLICATION_MODAL);
+            dialog = new JDialog(owner, "Usuários e privilégios do servidor", Dialog.ModalityType.APPLICATION_MODAL);
             dialog.setLayout(new BorderLayout());
             dialog.add(buildUserListPanel(), BorderLayout.WEST);
             dialog.add(buildRightSide(), BorderLayout.CENTER);
@@ -171,7 +171,7 @@ public final class UserManagementDialog {
             JScrollPane scroll = new JScrollPane(userList);
             scroll.setPreferredSize(new Dimension(220, 400));
 
-            JButton addBtn = new JButton("+ Novo usuario...");
+            JButton addBtn = new JButton("+ Novo usuário...");
             JButton removeBtn = new JButton("- Excluir");
             JButton refreshBtn = new JButton("Atualizar lista");
             Buttons.styleSecondary(addBtn);
@@ -188,7 +188,7 @@ public final class UserManagementDialog {
 
             JPanel panel = new JPanel(new BorderLayout(0, 8));
             panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 6));
-            JLabel title = Typography.sectionHeader("USUARIOS");
+            JLabel title = Typography.sectionHeader("USUÁRIOS");
             panel.add(title, BorderLayout.NORTH);
             panel.add(scroll, BorderLayout.CENTER);
             panel.add(buttons, BorderLayout.SOUTH);
@@ -202,7 +202,7 @@ public final class UserManagementDialog {
         private void onUserSelectionChanged() {
             DbUserInfo u = selectedUser();
             boolean has = u != null;
-            selectedUserLabel.setText(has ? "Usuario selecionado: " + u.label() : "Nenhum usuario selecionado");
+            selectedUserLabel.setText(has ? "Usuário selecionado: " + u.label() : "Nenhum usuário selecionado");
             lockedCheckbox.setSelected(has && u.accountLocked());
             lockedCheckbox.setEnabled(has);
             newPasswordField.setEnabled(has);
@@ -217,13 +217,13 @@ public final class UserManagementDialog {
         // ---------- Lado direito: rotulo + abas ----------
 
         private JComponent buildRightSide() {
-            selectedUserLabel = new JLabel("Nenhum usuario selecionado");
+            selectedUserLabel = new JLabel("Nenhum usuário selecionado");
             selectedUserLabel.setFont(selectedUserLabel.getFont().deriveFont(java.awt.Font.BOLD));
             selectedUserLabel.setBorder(BorderFactory.createEmptyBorder(10, 10, 6, 10));
 
             userTabs = new JTabbedPane();
             userTabs.addTab("Geral", buildGeneralTab());
-            userTabs.addTab("Privilegios", buildPrivilegesTab());
+            userTabs.addTab("Privilégios", buildPrivilegesTab());
             grantsTabIndex = userTabs.getTabCount();
             userTabs.addTab("Ver SHOW GRANTS", buildGrantsTab());
             rolesTab = new UserRolesTab(dialect, queryRunner, runner, dialog, this::selectedUser);
@@ -285,7 +285,7 @@ public final class UserManagementDialog {
             c.gridx = 0;
             c.gridy = 2;
             c.gridwidth = 2;
-            panel.add(new JLabel("Forcar troca de senha no proximo login:"), c);
+            panel.add(new JLabel("Forcar troca de senha no próximo login:"), c);
             c.gridx = 2;
             c.gridwidth = 1;
             JButton expireBtn = new JButton("Expirar agora");
@@ -305,7 +305,7 @@ public final class UserManagementDialog {
             }
             String pw = new String(newPasswordField.getPassword());
             if (pw.isBlank()) {
-                JOptionPane.showMessageDialog(dialog, "Informe a nova senha.", "Usuarios e privilegios",
+                JOptionPane.showMessageDialog(dialog, "Informe a nova senha.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -386,7 +386,7 @@ public final class UserManagementDialog {
             tableCombo = new JComboBox<>();
             tableCombo.setEditable(true);
             tableCombo.setToolTipText(
-                    "Populado automaticamente so para o schema atualmente aberto na janela principal; "
+                    "Populado automaticamente só para o schema atualmente aberto na janela principal; "
                             + "para qualquer outro schema, digite o nome da tabela.");
             form.add(tableCombo, c);
 
@@ -400,7 +400,7 @@ public final class UserManagementDialog {
             c.weightx = 1;
             columnsField = new JTextField();
             columnsField.setToolTipText("Nomes separados por virgula — deixe em branco para conceder na tabela inteira. "
-                    + "So um subconjunto de privilegios aceita nivel de coluna (ver lista abaixo).");
+                    + "Só um subconjunto de privilégios aceita nível de coluna (ver lista abaixo).");
             columnsField.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
                 @Override
                 public void insertUpdate(javax.swing.event.DocumentEvent e) {
@@ -421,7 +421,7 @@ public final class UserManagementDialog {
 
             privilegeCheckPanel = new JPanel(new GridLayout(0, 3, 6, 2));
             JScrollPane checkScroll = new JScrollPane(privilegeCheckPanel);
-            checkScroll.setBorder(BorderFactory.createTitledBorder("Privilegios"));
+            checkScroll.setBorder(BorderFactory.createTitledBorder("Privilégios"));
             checkScroll.setPreferredSize(new Dimension(600, 180));
 
             grantOptionCheckbox = new JCheckBox("Conceder tambem WITH GRANT OPTION (permite repassar estes privilegios a outros)");
@@ -527,14 +527,14 @@ public final class UserManagementDialog {
             }
             List<String> privileges = selectedPrivileges();
             if (privileges.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilegio.", "Usuarios e privilegios",
+                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
             String target = currentTarget();
             String sql = dialect.grantStatement(privileges, target, u.user(), u.host(), grantOptionCheckbox.isSelected());
-            runner.run(List.of(sql), () -> info("Privilegios concedidos a " + u.label() + " em " + target + "."),
-                    ex -> error("Falha ao conceder privilegios", ex));
+            runner.run(List.of(sql), () -> info("Privilégios concedidos a " + u.label() + " em " + target + "."),
+                    ex -> error("Falha ao conceder privilégios", ex));
         }
 
         private void onRevoke() {
@@ -544,14 +544,14 @@ public final class UserManagementDialog {
             }
             List<String> privileges = selectedPrivileges();
             if (privileges.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilegio.", "Usuarios e privilegios",
+                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
             String target = currentTarget();
             String sql = dialect.revokeStatement(privileges, target, u.user(), u.host());
-            runner.run(List.of(sql), () -> info("Privilegios revogados de " + u.label() + " em " + target + "."),
-                    ex -> error("Falha ao revogar privilegios", ex));
+            runner.run(List.of(sql), () -> info("Privilégios revogados de " + u.label() + " em " + target + "."),
+                    ex -> error("Falha ao revogar privilégios", ex));
         }
 
         // ---------- Aba: Ver SHOW GRANTS ----------
@@ -585,7 +585,7 @@ public final class UserManagementDialog {
                 for (Object[] row : rows) {
                     sb.append(row.length > 0 ? String.valueOf(row[0]) : "").append(";\n");
                 }
-                grantsArea.setText(sb.length() > 0 ? sb.toString() : "(nenhum privilegio concedido)");
+                grantsArea.setText(sb.length() > 0 ? sb.toString() : "(nenhum privilégio concedido)");
                 grantsArea.setCaretPosition(0);
             }, ex -> {
                 grantsArea.setText("");
@@ -625,7 +625,7 @@ public final class UserManagementDialog {
             c.gridwidth = 2;
             form.add(expireBox, c);
 
-            int result = JOptionPane.showConfirmDialog(dialog, form, "Novo usuario", JOptionPane.OK_CANCEL_OPTION,
+            int result = JOptionPane.showConfirmDialog(dialog, form, "Novo usuário", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE);
             if (result != JOptionPane.OK_OPTION) {
                 return;
@@ -634,15 +634,15 @@ public final class UserManagementDialog {
             String host = hostField.getText().trim();
             String pw = new String(pwField.getPassword());
             if (user.isEmpty() || host.isEmpty() || pw.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Preencha usuario, host e senha.", "Novo usuario",
+                JOptionPane.showMessageDialog(dialog, "Preencha usuário, host e senha.", "Novo usuário",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
             String sql = dialect.createUserStatement(user, host, pw, expireBox.isSelected());
             runner.run(List.of(sql), () -> {
-                info("Usuario \"" + user + "@" + host + "\" criado.");
+                info("Usuário \"" + user + "@" + host + "\" criado.");
                 refreshUserList(new DbUserInfo(user, host, false, expireBox.isSelected()));
-            }, ex -> error("Falha ao criar o usuario", ex));
+            }, ex -> error("Falha ao criar o usuário", ex));
         }
 
         private void onDeleteUser() {
@@ -650,14 +650,14 @@ public final class UserManagementDialog {
             if (u == null) {
                 return;
             }
-            if (!confirm("Excluir o usuario \"" + u.label() + "\"? Isto remove todos os privilegios/roles dele junto.")) {
+            if (!confirm("Excluir o usuário \"" + u.label() + "\"? Isto remove todos os privilegios/roles dele junto.")) {
                 return;
             }
             String sql = dialect.dropUserStatement(u.user(), u.host());
             runner.run(List.of(sql), () -> {
-                info("Usuario \"" + u.label() + "\" excluido.");
+                info("Usuário \"" + u.label() + "\" excluído.");
                 refreshUserList(null);
-            }, ex -> error("Falha ao excluir o usuario", ex));
+            }, ex -> error("Falha ao excluir o usuário", ex));
         }
 
         /** Reconsulta {@code listUsersQuery()} e repopula a lista; tenta reselecionar {@code toReselect} (por user+host), se informado. */
@@ -681,7 +681,7 @@ public final class UserManagementDialog {
                 } else {
                     onUserSelectionChanged();
                 }
-            }, ex -> error("Falha ao listar usuarios (a conexao pode nao ter privilegio para ler mysql.user)", ex));
+            }, ex -> error("Falha ao listar usuários (a conexão pode não ter privilégio para ler mysql.user)", ex));
         }
 
         // ---------- Auxiliares ----------
@@ -689,23 +689,23 @@ public final class UserManagementDialog {
         private DbUserInfo requireSelected() {
             DbUserInfo u = selectedUser();
             if (u == null) {
-                JOptionPane.showMessageDialog(dialog, "Selecione um usuario na lista.", "Usuarios e privilegios",
+                JOptionPane.showMessageDialog(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
             }
             return u;
         }
 
         private boolean confirm(String message) {
-            return JOptionPane.showConfirmDialog(dialog, message, "Usuarios e privilegios",
+            return JOptionPane.showConfirmDialog(dialog, message, "Usuários e privilégios",
                     JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
         }
 
         private void info(String message) {
-            JOptionPane.showMessageDialog(dialog, message, "Usuarios e privilegios", JOptionPane.INFORMATION_MESSAGE);
+            JOptionPane.showMessageDialog(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
         }
 
         private void error(String prefix, Exception ex) {
-            JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuarios e privilegios",
+            JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
                     JOptionPane.ERROR_MESSAGE);
         }
 

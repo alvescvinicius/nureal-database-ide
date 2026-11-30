@@ -373,16 +373,16 @@ public class SqliteDialect implements DatabaseDialect {
     @Override
     public String createSchemaStatement(String name) {
         throw new UnsupportedOperationException(
-                "SQLite nao suporta criar um schema/banco novo dentro de uma conexao existente "
-                        + "(cada arquivo .db e uma conexao separada) — crie uma nova conexao apontando "
+                "SQLite não suporta criar um schema/banco novo dentro de uma conexão existente "
+                        + "(cada arquivo .db e uma conexão separada) — crie uma nova conexão apontando "
                         + "para um arquivo .db diferente.");
     }
 
     @Override
     public String dropSchemaStatement(String name) {
         throw new UnsupportedOperationException(
-                "SQLite nao suporta apagar um schema/banco pela IDE — para descartar um banco SQLite, "
-                        + "apague o proprio arquivo .db pelo sistema operacional.");
+                "SQLite não suporta apagar um schema/banco pela IDE — para descartar um banco SQLite, "
+                        + "apague o próprio arquivo .db pelo sistema operacional.");
     }
 
     /**
@@ -462,7 +462,7 @@ public class SqliteDialect implements DatabaseDialect {
         List<IndexInfo> idxs = newIndexes == null ? List.of() : newIndexes;
         if (!fks.isEmpty()) {
             throw new UnsupportedOperationException(
-                    "SQLite nao suporta adicionar chave estrangeira a uma tabela existente "
+                    "SQLite não suporta adicionar chave estrangeira a uma tabela existente "
                             + "(so pode ser declarada no CREATE TABLE original) — recrie a tabela para adicionar "
                             + "esta chave estrangeira.");
         }
@@ -497,8 +497,8 @@ public class SqliteDialect implements DatabaseDialect {
         List<String> dropIdxs = droppedIndexes == null ? List.of() : droppedIndexes;
         if (!mods.isEmpty() || !dropFks.isEmpty()) {
             throw new UnsupportedOperationException(
-                    "SQLite nao suporta modificar uma coluna existente (tipo, nulo ou default) nem remover "
-                            + "uma chave estrangeira — a unica forma e recriar a tabela inteira com a definicao "
+                    "SQLite não suporta modificar uma coluna existente (tipo, nulo ou default) nem remover "
+                            + "uma chave estrangeira — a única forma e recriar a tabela inteira com a definição "
                             + "nova, fora do que este assistente guiado faz.");
         }
         if (dropCols.isEmpty() && dropIdxs.isEmpty()) {
@@ -553,7 +553,7 @@ public class SqliteDialect implements DatabaseDialect {
     public String createFunctionStatement(String name, List<String> parameters, String returnType,
             boolean deterministic, String body) {
         throw new UnsupportedOperationException(
-                "SQLite nao suporta functions via SQL (so via extensao na linguagem hospedeira).");
+                "SQLite não suporta functions via SQL (só via extensão na linguagem hospedeira).");
     }
 
     @Override
@@ -563,7 +563,7 @@ public class SqliteDialect implements DatabaseDialect {
 
     @Override
     public String dropFunctionStatement(String name) {
-        throw new UnsupportedOperationException("SQLite nao suporta functions via SQL.");
+        throw new UnsupportedOperationException("SQLite não suporta functions via SQL.");
     }
 
     private String indexStatement(String tableName, IndexInfo idx) {

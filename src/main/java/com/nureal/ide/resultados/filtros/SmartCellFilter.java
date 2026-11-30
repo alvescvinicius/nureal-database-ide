@@ -61,41 +61,88 @@ public final class SmartCellFilter {
         }
         int range = text.indexOf("..");
         if (range > 0 && range < text.length() - 2) {
-            String a = text.substring(0, range).trim();
-            String b = text.substring(range + 2).trim();
-            return cell -> compareCells(cell, a) >= 0 && compareCells(cell, b) <= 0;
+            Target a = new Target(text.substring(0, range).trim());
+            Target b = new Target(text.substring(range + 2).trim());
+            return cell -> a.compareCell(cell) >= 0 && b.compareCell(cell) <= 0;
         }
         for (String op : new String[] {">=", "<=", "<>", "!=", ">", "<", "="}) {
             if (text.startsWith(op)) {
-                String val = text.substring(op.length()).trim();
-                return cell -> applyOperator(op, compareCells(cell, val));
+                Target val = new Target(text.substring(op.length()).trim());
+                return cell -> applyOperator(op, val.compareCell(cell));
             }
         }
         if (text.startsWith("^")) {
             String prefix = text.substring(1).toLowerCase(Locale.ROOT);
-            return cell -> cell.toLowerCase(Locale.ROOT).startsWith(prefix);
+            return cell -> cell.regionMatches(true, 0, prefix, 0, prefix.length());
         }
         if (text.endsWith("$") && text.length() > 1) {
             String suffix = text.substring(0, text.length() - 1).toLowerCase(Locale.ROOT);
-            return cell -> cell.toLowerCase(Locale.ROOT).endsWith(suffix);
+            return cell -> cell.length() >= suffix.length()
+                    && cell.regionMatches(true, cell.length() - suffix.length(), suffix, 0, suffix.length());
         }
         String lower = text.toLowerCase(Locale.ROOT);
-        return cell -> cell.toLowerCase(Locale.ROOT).contains(lower);
+        return cell -> containsIgnoreCase(cell, lower);
     }
 
-    /** Compara celula x valor: tenta data, depois numero, senao texto (caixa-insensivel). */
-    private static int compareCells(String cell, String value) {
-        LocalDateTime dc = parseDate(cell);
-        LocalDateTime dv = parseDate(value);
-        if (dc != null && dv != null) {
-            return dc.compareTo(dv);
+    /**
+     * {@code cell.toLowerCase().contains(lowerNeedle)} sem criar uma String
+     * nova por celula: o filtro roda em TODAS as celulas de TODAS as linhas
+     * (ou de uma coluna inteira) a cada aplicacao — em grades grandes, a
+     * copia em minusculas de cada celula era boa parte do tempo e do lixo
+     * gerado enquanto o usuario digitava.
+     */
+    static boolean containsIgnoreCase(String cell, String lowerNeedle) {
+        int n = lowerNeedle.length();
+        if (n == 0) {
+            return true;
         }
-        Double nc = parseNumber(cell);
-        Double nv = parseNumber(value);
-        if (nc != null && nv != null) {
-            return Double.compare(nc, nv);
+        int last = cell.length() - n;
+        char first = lowerNeedle.charAt(0);
+        char firstUpper = Character.toUpperCase(first);
+        for (int i = 0; i <= last; i++) {
+            char c = cell.charAt(i);
+            if ((c == first || c == firstUpper || Character.toLowerCase(c) == first)
+                    && cell.regionMatches(true, i, lowerNeedle, 0, n)) {
+                return true;
+            }
         }
-        return cell.compareToIgnoreCase(value);
+        return false;
+    }
+
+    /**
+     * Valor digitado num filtro de comparacao ({@code >= 2026-06-01},
+     * {@code a..b}), interpretado UMA vez (data? numero?) — antes era
+     * reinterpretado em cada celula, e cada tentativa de data que nao batia
+     * lancava excecao: um ">= 2026-06-01" lancava 3 excecoes POR CELULA.
+     * Regra da comparacao: data com data, numero com numero, senao texto sem
+     * diferenciar caixa.
+     */
+    private static final class Target {
+        private final String raw;
+        private final LocalDateTime date;
+        private final Double number;
+
+        Target(String raw) {
+            this.raw = raw;
+            this.date = parseDate(raw);
+            this.number = parseNumber(raw);
+        }
+
+        int compareCell(String cell) {
+            if (date != null) {
+                LocalDateTime dc = parseDate(cell);
+                if (dc != null) {
+                    return dc.compareTo(date);
+                }
+            }
+            if (number != null) {
+                Double nc = parseNumber(cell);
+                if (nc != null) {
+                    return Double.compare(nc, number);
+                }
+            }
+            return cell.compareToIgnoreCase(raw);
+        }
     }
 
     private static boolean applyOperator(String op, int cmp) {
@@ -139,21 +186,36 @@ public final class SmartCellFilter {
             return null;
         }
         String s = TRAILING_FRACTION.matcher(trimmed).replaceAll(""); // remove fracao de segundos
-        for (DateTimeFormatter f : DATETIME_FMTS) {
-            try {
-                return LocalDateTime.parse(s, f);
-            } catch (RuntimeException ignore) {
-                // tenta o proximo
-            }
+        // Todos os formatos aceitos tem largura fixa: escolhe o formato pelo
+        // FORMATO do texto (tamanho e separadores) e tenta so ele. Antes
+        // tentava os 5 em sequencia e cada um que nao batia lancava excecao —
+        // uma coluna de datas sem hora lancava 3 excecoes por celula a cada
+        // aplicacao do filtro.
+        DateTimeFormatter f;
+        boolean withTime;
+        if (s.length() == 19 && s.charAt(4) == '-' && s.charAt(10) == ' ') {
+            f = DATETIME_FMTS[0];
+            withTime = true;
+        } else if (s.length() == 19 && s.charAt(4) == '-' && s.charAt(10) == 'T') {
+            f = DATETIME_FMTS[1];
+            withTime = true;
+        } else if (s.length() == 19 && s.charAt(2) == '/') {
+            f = DATETIME_FMTS[2];
+            withTime = true;
+        } else if (s.length() == 10 && s.charAt(4) == '-') {
+            f = DATE_FMTS[0];
+            withTime = false;
+        } else if (s.length() == 10 && s.charAt(2) == '/') {
+            f = DATE_FMTS[1];
+            withTime = false;
+        } else {
+            return null;
         }
-        for (DateTimeFormatter f : DATE_FMTS) {
-            try {
-                return LocalDate.parse(s, f).atStartOfDay();
-            } catch (RuntimeException ignore) {
-                // tenta o proximo
-            }
+        try {
+            return withTime ? LocalDateTime.parse(s, f) : LocalDate.parse(s, f).atStartOfDay();
+        } catch (RuntimeException ignore) {
+            return null;
         }
-        return null;
     }
 
     /**

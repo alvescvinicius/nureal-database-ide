@@ -92,9 +92,23 @@ public final class GridEditController {
      */
     private boolean suppressEvents;
 
+    /** Mesma instancia registrada no modelo, para {@link #detach()} conseguir remove-la. */
+    private final javax.swing.event.TableModelListener modelListener = this::onModelEvent;
+
     public GridEditController(ResultTableModel model) {
         this.model = model;
-        model.addTableModelListener(this::onModelEvent);
+        model.addTableModelListener(modelListener);
+    }
+
+    /**
+     * Para de ouvir o modelo — chamado quando a grade dona deste controller
+     * e descartada (ver {@code ResultGrid#dispose}). Sem isto, cada grade
+     * remontada sobre o MESMO modelo (zoom, tema) deixava um controller
+     * antigo pendurado nele: vazamento de memoria e, com edicao ligada, um
+     * controller "fantasma" marcando celulas como sujas.
+     */
+    public void detach() {
+        model.removeTableModelListener(modelListener);
     }
 
     /**

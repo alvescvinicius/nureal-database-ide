@@ -150,7 +150,7 @@ public final class ViewBuilderDialog {
             nameField = new JTextField(editMode ? viewName : "", 30);
             nameField.setEditable(!editMode);
             if (editMode) {
-                nameField.setToolTipText("Renomear view nao e suportado por este assistente.");
+                nameField.setToolTipText("Renomear view não e suportado por este assistente.");
             }
             form.add(nameField, c);
 
@@ -170,7 +170,7 @@ public final class ViewBuilderDialog {
             tabs = new JTabbedPane();
             tabs.addTab("SELECT da view", buildSelectTab());
             previewTabIndex = tabs.getTabCount();
-            tabs.addTab("DDL (pre-visualizacao)", buildPreviewTab());
+            tabs.addTab("DDL (pré-visualização)", buildPreviewTab());
             tabs.addChangeListener(e -> {
                 if (tabs.getSelectedIndex() == previewTabIndex) {
                     refreshPreview();
@@ -197,7 +197,7 @@ public final class ViewBuilderDialog {
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
             previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-            JButton refresh = new JButton("Atualizar pre-visualizacao");
+            JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
             copy.addActionListener(a -> {
@@ -284,10 +284,10 @@ public final class ViewBuilderDialog {
             }
             if (!SqlIdentifiers.isValid(name)) {
                 throw new SqlBuilderValidationException(
-                        "Nome de view invalido: \"" + name + "\". Use letras, numeros e _ (nao pode comecar com numero).");
+                        "Nome de view inválido: \"" + name + "\". Use letras, números e _ (não pode começar com número).");
             }
             if (nameTaken != null && nameTaken.test(name)) {
-                throw new SqlBuilderValidationException("Ja existe uma tabela/view chamada \"" + name + "\".");
+                throw new SqlBuilderValidationException("Já existe uma tabela/view chamada \"" + name + "\".");
             }
             return dialect.createViewStatement(name, select);
         }

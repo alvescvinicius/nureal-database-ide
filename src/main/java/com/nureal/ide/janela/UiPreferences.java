@@ -134,7 +134,7 @@ public class UiPreferences {
             Files.createDirectories(parent);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - preferencias de layout/aparencia\n\n");
+        sb.append("# Nureal Database IDE - preferências de layout/aparencia\n\n");
         sb.append("sidebarOnRight=").append(state.sidebarOnRight()).append('\n');
         sb.append("resultsVertical=").append(state.resultsVertical()).append('\n');
         sb.append("zoomIndex=").append(state.zoomIndex()).append('\n');

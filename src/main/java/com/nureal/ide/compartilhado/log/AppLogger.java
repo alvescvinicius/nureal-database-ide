@@ -59,7 +59,7 @@ public final class AppLogger {
             LOGGER.setLevel(Level.ALL);
             LOGGER.setUseParentHandlers(false);
         } catch (IOException e) {
-            LOGGER.log(Level.WARNING, "Nao foi possivel criar o arquivo de log em disco", e);
+            LOGGER.log(Level.WARNING, "Não foi possível criar o arquivo de log em disco", e);
         }
     }
 

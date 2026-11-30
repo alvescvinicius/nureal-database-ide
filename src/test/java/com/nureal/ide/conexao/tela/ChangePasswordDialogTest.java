@@ -10,7 +10,7 @@ class ChangePasswordDialogTest {
     @Test
     void validaNovaSenhaEConfirmacao() {
         assertEquals("Digite a nova senha.", ChangePasswordDialog.validate(new char[0], new char[0]));
-        assertEquals("A confirmacao nao confere com a nova senha.",
+        assertEquals("A confirmação não confere com a nova senha.",
                 ChangePasswordDialog.validate("abc".toCharArray(), "abd".toCharArray()));
         assertNull(ChangePasswordDialog.validate("Nov@Senha1".toCharArray(), "Nov@Senha1".toCharArray()));
     }

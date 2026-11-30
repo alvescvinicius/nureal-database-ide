@@ -79,7 +79,7 @@ public class ConnectionStore implements ConnectionRepository {
             if (Files.exists(bak)) {
                 try {
                     List<ConnectionProfile> recovered = read(bak, false);
-                    AppLogger.warning("Conexoes recuperadas da copia de seguranca " + bak, primary);
+                    AppLogger.warning("Conexões recuperadas da copia de seguranca " + bak, primary);
                     return recovered;
                 } catch (IOException ignored) {
                     // a copia tambem nao serve: reporta o erro original
@@ -103,7 +103,7 @@ public class ConnectionStore implements ConnectionRepository {
                 String plain = vault.decrypt(cipherText);
                 return parseBlocks(plain);
             } catch (GeneralSecurityException | RuntimeException ex) {
-                throw new IOException("Nao foi possivel decifrar as conexoes salvas "
+                throw new IOException("Não foi possível decifrar as conexões salvas "
                         + "(chave local ausente, trocada ou arquivo corrompido).", ex);
             }
         }
@@ -151,7 +151,7 @@ public class ConnectionStore implements ConnectionRepository {
             String cipherText = vault.encrypt(sb.toString());
             out = ENCRYPTED_MAGIC + "\n" + cipherText + "\n";
         } catch (GeneralSecurityException ex) {
-            throw new IOException("Falha ao cifrar as conexoes: " + ex.getMessage(), ex);
+            throw new IOException("Falha ao cifrar as conexões: " + ex.getMessage(), ex);
         }
         if (Files.exists(file)) {
             boolean readable;

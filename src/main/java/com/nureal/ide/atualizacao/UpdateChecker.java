@@ -64,11 +64,11 @@ public final class UpdateChecker implements RepositorioDeReleasesPort {
             response = client.send(request, HttpResponse.BodyHandlers.ofString());
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
-            throw new IOException("Checagem de atualizacao interrompida.", ex);
+            throw new IOException("Checagem de atualização interrompida.", ex);
         }
         if (response.statusCode() != 200) {
             throw new IOException("GitHub respondeu " + response.statusCode()
-                    + " ao consultar o ultimo release (" + REPO + ").");
+                    + " ao consultar o último release (" + REPO + ").");
         }
         return parse(response.body());
     }
@@ -94,7 +94,7 @@ public final class UpdateChecker implements RepositorioDeReleasesPort {
             throw new IOException("Resposta do GitHub em formato inesperado.", ex);
         }
         if (!(root instanceof Map<?, ?> rootMap)) {
-            throw new IOException("Resposta do GitHub nao e um objeto JSON.");
+            throw new IOException("Resposta do GitHub não e um objeto JSON.");
         }
         Map<String, Object> map = (Map<String, Object>) rootMap;
 

@@ -147,7 +147,7 @@ public class ConnectionsPanel extends JPanel {
      * mais so icone) — mais descobrivel como acao principal deste dropdown.
      */
     private JComponent buildHeader() {
-        JButton novo = new JButton("Nova conexao");
+        JButton novo = new JButton("Nova conexão");
         // Contorno (Buttons.styleSecondary), nao preenchido: o botao verde
         // SOLIDO principal desta tela e o da barra de conexao no topo (ver
         // MainWindow#buildConnectionBar) — este aqui, dentro do dropdown, e
@@ -156,7 +156,7 @@ public class ConnectionsPanel extends JPanel {
         Buttons.bindThemedIcon(novo, IconType.NEW, 13, () -> GridTheme.BRAND_GREEN);
         novo.setIconTextGap(6);
         Buttons.styleSecondary(novo);
-        novo.setToolTipText("Nova conexao");
+        novo.setToolTipText("Nova conexão");
         novo.addActionListener(e -> onNew());
 
         // Busca por nome/host/schema — pedido explicito do usuario, que tem
@@ -261,7 +261,7 @@ public class ConnectionsPanel extends JPanel {
         // #updateEmptyState) — visual trazido pelo usuario ("+ Criar nova
         // conexao"). Mesma acao do botao "Nova conexao" do cabecalho
         // ({@link #onNew()}), nenhuma logica nova.
-        emptyCreateButton = new JButton("Criar nova conexao");
+        emptyCreateButton = new JButton("Criar nova conexão");
         Buttons.bindThemedIcon(emptyCreateButton, IconType.NEW, 14, () -> Color.WHITE);
         emptyCreateButton.setIconTextGap(6);
         Buttons.stylePrimary(emptyCreateButton);
@@ -285,10 +285,10 @@ public class ConnectionsPanel extends JPanel {
         String query = search.getText() == null ? "" : search.getText().trim();
         boolean nothingCreatedYet = all.isEmpty();
         if (nothingCreatedYet) {
-            emptyTitle.setText("Nenhuma conexao cadastrada");
-            emptySub.setText("Crie sua primeira conexao para comecar");
+            emptyTitle.setText("Nenhuma conexão cadastrada");
+            emptySub.setText("Crie sua primeira conexão para começar");
         } else {
-            emptyTitle.setText("Nenhuma conexao encontrada");
+            emptyTitle.setText("Nenhuma conexão encontrada");
             emptySub.setText(query.isEmpty() ? "Tente outro termo de busca" : "Nada bate com \"" + query + "\"");
         }
         if (emptyCreateButton != null) {
@@ -397,12 +397,12 @@ public class ConnectionsPanel extends JPanel {
             all = new ArrayList<>();
             // Centraliza na JANELA (nao neste painel, que fica na lateral) —
             // ver DialogUtil.
-            AppLogger.warning("Falha ao ler as conexoes salvas", e);
+            AppLogger.warning("Falha ao ler as conexões salvas", e);
             JOptionPane.showMessageDialog(dialogOwner(),
-                    "Nao foi possivel ler as conexoes:\n" + e.getMessage()
-                            + "\n\nNada foi apagado: o arquivo atual sera preservado com outro nome"
-                            + "\nna pasta ~/.nureal-ide antes de qualquer conexao nova ser gravada.",
-                    "Conexoes", JOptionPane.WARNING_MESSAGE);
+                    "Não foi possível ler as conexões:\n" + e.getMessage()
+                            + "\n\nNada foi apagado: o arquivo atual será preservado com outro nome"
+                            + "\nna pasta ~/.nureal-ide antes de qualquer conexão nova ser gravada.",
+                    "Conexões", JOptionPane.WARNING_MESSAGE);
         }
         applyFilter();
     }
@@ -492,8 +492,8 @@ public class ConnectionsPanel extends JPanel {
             store.save(all);
         } catch (IOException e) {
             JOptionPane.showMessageDialog(dialogOwner(),
-                    "Nao foi possivel salvar as conexoes:\n" + e.getMessage(),
-                    "Conexoes", JOptionPane.ERROR_MESSAGE);
+                    "Não foi possível salvar as conexões:\n" + e.getMessage(),
+                    "Conexões", JOptionPane.ERROR_MESSAGE);
         }
     }
 
@@ -515,9 +515,7 @@ public class ConnectionsPanel extends JPanel {
         }
         filtered.sort(Comparator.comparing((ConnectionProfile p) -> !connectedNames.contains(p.name())));
         model.clear();
-        for (ConnectionProfile p : filtered) {
-            model.addElement(p);
-        }
+        model.addAll(filtered); // um evento so, nao um por conexao
         updateEmptyState(filtered.isEmpty());
         if (previouslySelected != null) {
             list.setSelectedValue(previouslySelected, false);
@@ -642,7 +640,7 @@ public class ConnectionsPanel extends JPanel {
                 selected.user(), selected.password(), selected.savePassword(), selected.provider(),
                 selected.environment());
         ConnectionProfile created = ConnectionEditDialog.show(dialogOwner(), driverRegistry, draft,
-                name -> nameTaken(name, null), "Duplicar conexao");
+                name -> nameTaken(name, null), "Duplicar conexão");
         if (created != null) {
             all.add(created);
             persist();
@@ -692,8 +690,8 @@ public class ConnectionsPanel extends JPanel {
         // auditoria pedida pelo usuario: excluir uma conexao parecia mais
         // "neutro" que excluir um objeto do banco).
         int ok = JOptionPane.showConfirmDialog(dialogOwner(),
-                "Excluir a conexao \"" + p.name() + "\"?",
-                "Excluir conexao", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                "Excluir a conexão \"" + p.name() + "\"?",
+                "Excluir conexão", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok == JOptionPane.YES_OPTION) {
             all.remove(p);
             persist();

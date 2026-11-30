@@ -174,7 +174,7 @@ final class ColumnMetadataPopup {
      */
     static void showDialog(java.awt.Component parent, ColumnMetadata meta) {
         Window owner = SwingUtilities.getWindowAncestor(parent);
-        JDialog dialog = new JDialog(owner, "Informacoes da coluna: " + meta.label(),
+        JDialog dialog = new JDialog(owner, "Informações da coluna: " + meta.label(),
                 JDialog.ModalityType.MODELESS);
         dialog.setResizable(false);
         dialog.getContentPane().add(buildContent(meta, true));
@@ -247,11 +247,11 @@ final class ColumnMetadataPopup {
         Color typeColor = GridTheme.colorFor(SqlTypeKind.classify(meta.sqlType()));
         addRow(content, gc, "Tipo SQL", displaySqlType(meta), selectable, typeColor);
         addRow(content, gc, "Tipo Java", meta.javaType() == null ? "—" : meta.javaType().getSimpleName(), selectable);
-        addRow(content, gc, "Nullable", meta.jdbcMeta().nullable() ? "Sim" : "Nao", selectable);
-        addRow(content, gc, "Precisao", String.valueOf(meta.jdbcMeta().precision()), selectable);
+        addRow(content, gc, "Nullable", meta.jdbcMeta().nullable() ? "Sim" : "Não", selectable);
+        addRow(content, gc, "Precisão", String.valueOf(meta.jdbcMeta().precision()), selectable);
         addRow(content, gc, "Escala", String.valueOf(meta.jdbcMeta().scale()), selectable);
         addRow(content, gc, "Tamanho", String.valueOf(meta.jdbcMeta().displaySize()), selectable);
-        addRow(content, gc, "Auto increment", meta.jdbcMeta().autoIncrement() ? "Sim" : "Nao", selectable);
+        addRow(content, gc, "Auto increment", meta.jdbcMeta().autoIncrement() ? "Sim" : "Não", selectable);
         addRow(content, gc, "Schema",
                 (meta.schema() == null || meta.schema().isBlank()) ? "—" : meta.schema(), selectable);
         addRow(content, gc, "Tabela de origem",
@@ -260,7 +260,7 @@ final class ColumnMetadataPopup {
         if (!meta.schemaLoaded()) {
             addRow(content, gc, "Chave primaria", "carregando...", selectable);
         } else {
-            addRow(content, gc, "Chave primaria", meta.primaryKey() ? "Sim" : "Nao", selectable);
+            addRow(content, gc, "Chave primaria", meta.primaryKey() ? "Sim" : "Não", selectable);
             if (meta.hasForeignKey()) {
                 ForeignKeyInfo fk = meta.foreignKey();
                 addRow(content, gc, "Chave estrangeira", fk.name(), selectable);
@@ -268,10 +268,10 @@ final class ColumnMetadataPopup {
                 addRow(content, gc, "Coluna relacionada", String.join(", ", fk.referencedColumns()), selectable);
             }
             if (meta.hasIndexes()) {
-                addRow(content, gc, "Indices", indexSummary(meta.indexes()), selectable);
+                addRow(content, gc, "Índices", indexSummary(meta.indexes()), selectable);
             }
             if (meta.hasComment()) {
-                addRow(content, gc, "Comentario", meta.comment(), selectable);
+                addRow(content, gc, "Comentário", meta.comment(), selectable);
             }
         }
         return content;

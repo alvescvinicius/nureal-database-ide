@@ -15,7 +15,7 @@ final class Nomes {
 
     static final String[] DOMINIO_EMAIL = { "exemplo.com", "teste.com.br", "mail.com", "correio.com.br" };
 
-    static final String[] CIDADE = { "Sao Paulo", "Rio de Janeiro", "Belo Horizonte", "Curitiba", "Porto Alegre",
+    static final String[] CIDADE = { "São Paulo", "Rio de Janeiro", "Belo Horizonte", "Curitiba", "Porto Alegre",
             "Salvador", "Fortaleza", "Recife", "Brasilia", "Campinas" };
 
     static final String[] LOGRADOURO = { "Rua das Flores", "Av. Paulista", "Rua Sete de Setembro",

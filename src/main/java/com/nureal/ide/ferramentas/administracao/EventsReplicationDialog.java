@@ -46,8 +46,8 @@ public final class EventsReplicationDialog {
         new Session(parent, schemaName, dialect, queryRunner, columnQueryRunner).show();
     }
 
-    private static final String[] EVENT_COLUMNS = { "Nome", "Status", "Tipo", "Proxima execucao",
-            "Intervalo", "Unidade", "Inicio", "Fim", "Ao completar", "Ultima execucao", "Definidor" };
+    private static final String[] EVENT_COLUMNS = { "Nome", "Status", "Tipo", "Próxima execução",
+            "Intervalo", "Unidade", "Início", "Fim", "Ao completar", "Última execução", "Definidor" };
 
     private static final class Session {
         private final Window owner;
@@ -69,18 +69,18 @@ public final class EventsReplicationDialog {
         }
 
         void show() {
-            dialog = new JDialog(owner, "Eventos e replicacao — " + schemaName, JDialog.ModalityType.MODELESS);
+            dialog = new JDialog(owner, "Eventos e replicação — " + schemaName, JDialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             dialog.setLayout(new BorderLayout());
 
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Eventos agendados", buildEventsTab());
-            tabs.addTab("Replicacao (esta instancia como REPLICA)",
+            tabs.addTab("Replicação (esta instância como REPLICA)",
                     buildReplicationTab(dialect.replicaStatusQuery(),
-                            "Esta instancia nao esta configurada como replica de nenhum servidor (ou nao ha privilegio REPLICATION CLIENT)."));
-            tabs.addTab("Replicacao (esta instancia como ORIGEM)",
+                            "Esta instância não esta configurada como replica de nenhum servidor (ou não ha privilégio REPLICATION CLIENT)."));
+            tabs.addTab("Replicação (esta instância como ORIGEM)",
                     buildReplicationTab(dialect.sourceStatusQuery(),
-                            "Sem posicao de binary log — o log binario pode estar desligado nesta instancia."));
+                            "Sem posição de binary log — o log binário pode estar desligado nesta instância."));
             dialog.add(tabs, BorderLayout.CENTER);
 
             // Esc fecha — mesmo atalho ja usado nos dialogs "de formulario
@@ -169,8 +169,8 @@ public final class EventsReplicationDialog {
                 for (int i = 0; i < columns.size() && i < firstRow.length; i++) {
                     model.addRow(new Object[] { columns.get(i), firstRow[i] });
                 }
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao consultar status de replicacao:\n" + ex.getMessage(),
-                    "Replicacao", JOptionPane.ERROR_MESSAGE));
+            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao consultar status de replicação:\n" + ex.getMessage(),
+                    "Replicação", JOptionPane.ERROR_MESSAGE));
             refresh.addActionListener(a -> load.run());
 
             JPanel top = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));

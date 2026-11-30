@@ -47,7 +47,7 @@ public final class JsonParser {
         Object value = parseValue(c);
         c.skipWhitespace();
         if (!c.atEnd()) {
-            throw new JsonParseException("Texto sobrando apos o JSON, na posicao " + c.pos);
+            throw new JsonParseException("Texto sobrando após o JSON, na posição " + c.pos);
         }
         return value;
     }
@@ -80,7 +80,7 @@ public final class JsonParser {
 
         void expect(char ch) {
             if (atEnd() || peek() != ch) {
-                throw new JsonParseException("Esperava '" + ch + "' na posicao " + pos);
+                throw new JsonParseException("Esperava '" + ch + "' na posição " + pos);
             }
             pos++;
         }
@@ -88,7 +88,7 @@ public final class JsonParser {
 
     private static Object parseValue(Cursor c) {
         if (c.atEnd()) {
-            throw new JsonParseException("JSON incompleto na posicao " + c.pos);
+            throw new JsonParseException("JSON incompleto na posição " + c.pos);
         }
         char ch = c.peek();
         return switch (ch) {
@@ -123,7 +123,7 @@ public final class JsonParser {
                 break;
             }
             if (sep != ',') {
-                throw new JsonParseException("Esperava ',' ou '}' na posicao " + (c.pos - 1));
+                throw new JsonParseException("Esperava ',' ou '}' na posição " + (c.pos - 1));
             }
         }
         return map;
@@ -146,7 +146,7 @@ public final class JsonParser {
                 break;
             }
             if (sep != ',') {
-                throw new JsonParseException("Esperava ',' ou ']' na posicao " + (c.pos - 1));
+                throw new JsonParseException("Esperava ',' ou ']' na posição " + (c.pos - 1));
             }
         }
         return list;
@@ -157,7 +157,7 @@ public final class JsonParser {
         StringBuilder sb = new StringBuilder();
         while (true) {
             if (c.atEnd()) {
-                throw new JsonParseException("String JSON nao terminada");
+                throw new JsonParseException("String JSON não terminada");
             }
             char ch = c.next();
             if (ch == '"') {
@@ -179,7 +179,7 @@ public final class JsonParser {
                         sb.append((char) Integer.parseInt(hex, 16));
                         c.pos += 4;
                     }
-                    default -> throw new JsonParseException("Escape invalido '\\" + esc + "'");
+                    default -> throw new JsonParseException("Escape inválido '\\" + esc + "'");
                 }
             } else {
                 sb.append(ch);
@@ -197,7 +197,7 @@ public final class JsonParser {
             c.pos += 5;
             return Boolean.FALSE;
         }
-        throw new JsonParseException("Token invalido na posicao " + c.pos);
+        throw new JsonParseException("Token inválido na posição " + c.pos);
     }
 
     private static Object parseNull(Cursor c) {
@@ -205,7 +205,7 @@ public final class JsonParser {
             c.pos += 4;
             return null;
         }
-        throw new JsonParseException("Token invalido na posicao " + c.pos);
+        throw new JsonParseException("Token inválido na posição " + c.pos);
     }
 
     private static Double parseNumber(Cursor c) {
@@ -219,12 +219,12 @@ public final class JsonParser {
         }
         String token = c.text.substring(start, c.pos);
         if (token.isEmpty()) {
-            throw new JsonParseException("Valor invalido na posicao " + c.pos);
+            throw new JsonParseException("Valor inválido na posição " + c.pos);
         }
         try {
             return Double.parseDouble(token);
         } catch (NumberFormatException ex) {
-            throw new JsonParseException("Numero invalido \"" + token + "\" na posicao " + start);
+            throw new JsonParseException("Número inválido \"" + token + "\" na posição " + start);
         }
     }
 }

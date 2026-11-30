@@ -94,6 +94,7 @@ public final class ResultsAreaController {
 	private final MainWindow owner;
 
 	private JTabbedPane resultTabs;
+	private JPanel resultsPanel;
 	private JPanel resultsCards;
 	private JButton resultsOrientationButton;
 	private JComponent resultsOverlay;
@@ -131,6 +132,30 @@ public final class ResultsAreaController {
 	 */
 	private final Set<SqlExecutionEngine.ResultCursor> loadingCursors = new HashSet<>();
 
+	/**
+	 * Grade JA MONTADA de cada resultado — reaproveitada ao voltar para a aba
+	 * de SQL (ou de conexao) dona dele, em vez de montar um {@link ResultGrid}
+	 * novo a cada troca. Montar a grade (ajuste de largura das colunas lendo
+	 * as linhas, renderers, cabecalho, numeracao) era o grosso do "travamento"
+	 * ao alternar entre muitas abas com resultados grandes, e cada grade
+	 * descartada ficava presa ao modelo (vazamento, ver
+	 * {@link ResultGrid#dispose()}). De quebra, voltar para a aba devolve a
+	 * grade como estava: rolagem, selecao, filtro, ordenacao e edicoes
+	 * pendentes. A entrada sai daqui (e a grade e descartada) quando o
+	 * resultado deixa de existir — ver {@link #discardBuiltGrid}.
+	 */
+	private final Map<QueryResult, BuiltGrid> builtGrids = new IdentityHashMap<>();
+
+	private record BuiltGrid(JComponent panel, ResultGrid grid) {
+	}
+
+	/** Aba de resultado selecionada por ultimo em cada aba de SQL — devolvida ao voltar para ela. */
+	private final Map<SqlEditorPane, Integer> selectedResultByTab = new IdentityHashMap<>();
+	/** Aba de SQL cujos resultados estao na tela agora (ver {@link #showResultsForActiveEditor}). */
+	private SqlEditorPane shownEditor;
+	/** {@code true} enquanto {@link #showResults} repopula as abas — evita montar a grade da aba 0 a toa. */
+	private boolean populatingTabs;
+
 	/** Verifica a cada minuto se ha cursor de paginacao esquecido aberto — ver {@link #expireIdleCursors}. */
 	private final javax.swing.Timer idleCursorTimer = new javax.swing.Timer(60_000, e -> expireIdleCursors());
 
@@ -162,7 +187,10 @@ public final class ResultsAreaController {
 		}
 		if (resultTabs.getComponentAt(index) instanceof LazyGrid lazy && !lazy.built) {
 			lazy.built = true;
-			lazy.add(buildGridPanel(lazy.result), BorderLayout.CENTER);
+			BuiltGrid cached = builtGrids.get(lazy.result);
+			// Reaproveitar e so trocar o "pai" do painel (o Swing tira ele do
+			// LazyGrid antigo sozinho) — nada de remontar a grade.
+			lazy.add(cached != null ? cached.panel() : buildGridPanel(lazy.result), BorderLayout.CENTER);
 			lazy.revalidate();
 			lazy.repaint();
 		}
@@ -181,7 +209,11 @@ public final class ResultsAreaController {
 		// de conexao/terminal, nao mais um estilo "card" (pilula preenchida)
 		// so nesta tira.
 		resultTabs.putClientProperty("JTabbedPane.minimumTabWidth", 96);
-		resultTabs.addChangeListener(e -> ensureTabBuilt(resultTabs.getSelectedIndex()));
+		resultTabs.addChangeListener(e -> {
+			if (!populatingTabs) {
+				ensureTabBuilt(resultTabs.getSelectedIndex());
+			}
+		});
 		resultTabs.addMouseListener(new MouseAdapter() {
 			@Override
 			public void mousePressed(MouseEvent e) {
@@ -240,9 +272,25 @@ public final class ResultsAreaController {
 		resultTabs.putClientProperty("JTabbedPane.trailingComponent", headerIcons);
 
 		JPanel panel = new JPanel(new BorderLayout());
-		panel.setBorder(BorderFactory.createEmptyBorder(4, 8, 8, 8));
 		panel.add(overlayStack(resultsCards), BorderLayout.CENTER);
+		resultsPanel = panel;
+		applyDensity();
 		return panel;
+	}
+
+	/**
+	 * Respiro em volta da area de resultados conforme a densidade (ver
+	 * {@link com.nureal.ide.compartilhado.designsystem.Density}) — somado ao
+	 * respiro que a janela ja da a {@code resultsArea}, eram 12-16 px de
+	 * borda vazia em cada lado. As grades em si sao remontadas pelo chamador
+	 * ({@link #reshowIfVisible}) para pegar filtro/rodape/cabecalho compactos.
+	 */
+	public void applyDensity() {
+		if (resultsPanel != null) {
+			resultsPanel.setBorder(com.nureal.ide.compartilhado.designsystem.Density.isCompact()
+					? BorderFactory.createEmptyBorder(1, 2, 2, 2)
+					: BorderFactory.createEmptyBorder(4, 8, 8, 8));
+		}
 	}
 
 	/** Reaplica icone/tooltip do botao de orientacao — chamado por {@code MainWindow#toggleResultsOrientation}. */
@@ -372,7 +420,7 @@ public final class ResultsAreaController {
 
 	/** Cancela de fato a instrucao em execucao (Statement.cancel) e o worker DO TERMINAL ATUAL — ver {@code MainWindow#cancelExecution}. */
 	private void cancelExecution() {
-		owner.statusBar().setText(" Cancelando execucao...");
+		owner.statusBar().setText(" Cancelando execução...");
 		owner.cancelExecution(owner.currentEditor());
 	}
 
@@ -400,66 +448,140 @@ public final class ResultsAreaController {
 
 	// ---------- Exibicao dos resultados ----------
 
+	/**
+	 * Mostra os resultados da aba de SQL ATIVA. Chamado a cada troca de aba
+	 * (de SQL ou de conexao): se a aba ja e a que esta na tela, nao faz nada;
+	 * se nao, troca so as ABAS de resultado e reaproveita as grades ja
+	 * montadas (ver {@link #builtGrids}) — trocar de aba nao monta nenhuma
+	 * grade de novo, so a de um resultado ainda nunca exibido.
+	 */
 	public void showResultsForActiveEditor() {
 		SqlEditorPane editor = owner.currentEditor();
 		List<QueryResult> results = (editor == null) ? null : resultsByTab.get(editor);
+		if (editor == shownEditor && results != null && results == lastResults
+				&& resultTabs.getTabCount() == results.size()) {
+			return; // ja e isto que esta na tela (ex.: ChangeListener + chamada explicita na mesma troca)
+		}
+		rememberSelectedResultTab();
+		shownEditor = editor;
 		if (results == null) {
 			lastResults = new ArrayList<>();
 			resultTabs.removeAll();
 			showEmptyState();
 			return;
 		}
-		showResults(results);
+		Integer selected = selectedResultByTab.get(editor);
+		showResults(results, selected == null ? 0 : selected);
 	}
 
-	/** Reconstroi a aba de resultados atual (mesmos dados) — chamado apos zoom/densidade mudar. */
-	public void reshowIfVisible() {
-		if (resultTabs != null && resultTabs.getTabCount() > 0) {
-			showResults(lastResults);
+	/** Guarda qual aba de resultado estava selecionada na aba de SQL que esta saindo da tela. */
+	private void rememberSelectedResultTab() {
+		if (shownEditor != null && resultTabs.getTabCount() > 0 && resultTabs.getSelectedIndex() >= 0) {
+			selectedResultByTab.put(shownEditor, resultTabs.getSelectedIndex());
 		}
 	}
 
+	/**
+	 * Remonta as grades (mesmos dados) — chamado apos zoom/densidade/tema
+	 * mudar: tabela, numeracao e cabecalho guardam tamanhos e cores fixados
+	 * na criacao do {@code JTable}. Descarta TODAS as grades guardadas (de
+	 * todas as abas): as que nao estao na tela sao remontadas so quando
+	 * forem exibidas de novo.
+	 */
+	public void reshowIfVisible() {
+		invalidateBuiltGrids();
+		if (resultTabs != null && resultTabs.getTabCount() > 0) {
+			int selected = Math.max(resultTabs.getSelectedIndex(), 0);
+			showResults(lastResults, selected);
+		}
+	}
+
+	/** Descarta todas as grades montadas (ver {@link #reshowIfVisible}). */
+	public void invalidateBuiltGrids() {
+		for (QueryResult r : new ArrayList<>(builtGrids.keySet())) {
+			discardBuiltGrid(r);
+		}
+	}
+
+	/**
+	 * Descarta a grade montada de {@code r}, se houver, soltando-a do modelo
+	 * (ver {@link ResultGrid#dispose()}) e o callback da barra de status dela.
+	 */
+	private void discardBuiltGrid(QueryResult r) {
+		BuiltGrid built = builtGrids.remove(r);
+		statusRefreshByResult.remove(r);
+		if (built != null) {
+			built.grid().dispose();
+		}
+	}
+
+	/** Resultados NOVOS da aba de SQL ativa (acabou de executar): sempre a partir da primeira aba de resultado. */
 	public void showResults(List<QueryResult> results) {
+		shownEditor = owner.currentEditor();
+		if (shownEditor != null) {
+			selectedResultByTab.remove(shownEditor);
+		}
+		showResults(results, 0);
+	}
+
+	private void showResults(List<QueryResult> results, int selectIndex) {
 		this.lastResults = results;
-		resultTabs.removeAll();
 		boolean error = false;
 		int grids = 0;
+		// Titulos repetidos (dois "SELECT * FROM trades") ganham "(2)", "(3)"...:
+		// antes eram abas identicas, impossiveis de distinguir sem passar o mouse.
+		java.util.Map<String, Integer> titleCount = new java.util.HashMap<>();
 		for (QueryResult r : results) {
-			JComponent content;
-			if (r.model() != null) {
-				if (r.cursor() != null && !r.cursor().exhausted && !openCursors.contains(r.cursor())) {
-					openCursors.add(r.cursor());
+			titleCount.merge(r.title(), 1, Integer::sum);
+		}
+		java.util.Map<String, Integer> titleSeen = new java.util.HashMap<>();
+		populatingTabs = true;
+		try {
+			resultTabs.removeAll();
+			for (QueryResult r : results) {
+				JComponent content;
+				if (r.model() != null) {
+					if (r.cursor() != null && !r.cursor().exhausted && !openCursors.contains(r.cursor())) {
+						openCursors.add(r.cursor());
+					}
+					content = new LazyGrid(r);
+					grids++;
+				} else {
+					JTextArea area = new JTextArea(r.message() + "\n\n(executado em " + r.execMs() + " ms)");
+					area.setEditable(false);
+					content = new JScrollPane(area);
 				}
-				content = new LazyGrid(r);
-				grids++;
-			} else {
-				JTextArea area = new JTextArea(r.message() + "\n\n(executado em " + r.execMs() + " ms)");
-				area.setEditable(false);
-				content = new JScrollPane(area);
+				int seen = titleSeen.merge(r.title(), 1, Integer::sum);
+				resultTabs.addTab(titleCount.get(r.title()) > 1 && seen > 1 ? r.title() + " (" + seen + ")" : r.title(),
+						content);
+				int idx = resultTabs.getTabCount() - 1;
+				resultTabs.setToolTipTextAt(idx, MainWindow.sqlTooltip(r.sql()));
+				// Icone/cor de apoio por tipo de instrucao (SELECT/UPDATE/INSERT/
+				// DELETE/CREATE TABLE) — identifica o tipo de operacao sem
+				// precisar ler o nome da aba inteiro. Erro sobrescreve pro icone
+				// de erro (vermelho), independente do tipo: uma instrucao que
+				// falhou e mais importante de notar do que o que ela TENTAVA
+				// fazer.
+				SqlStatementLabel.Kind kind = SqlStatementLabel.kindOf(r.sql());
+				IconType tabIcon = r.error() ? IconType.ERROR : SqlStatementLabel.iconFor(kind);
+				Color tabColor = r.error() ? GridTheme.ACCENT_ERROR : SqlStatementLabel.colorFor(kind);
+				resultTabs.setIconAt(idx, Icons.get(tabIcon, 13, tabColor));
+				error = error || r.error();
 			}
-			resultTabs.addTab(r.title(), content);
-			int idx = resultTabs.getTabCount() - 1;
-			resultTabs.setToolTipTextAt(idx, MainWindow.sqlTooltip(r.sql()));
-			// Icone/cor de apoio por tipo de instrucao (SELECT/UPDATE/INSERT/
-			// DELETE/CREATE TABLE) — identifica o tipo de operacao sem
-			// precisar ler o nome da aba inteiro. Erro sobrescreve pro icone
-			// de erro (vermelho), independente do tipo: uma instrucao que
-			// falhou e mais importante de notar do que o que ela TENTAVA
-			// fazer.
-			SqlStatementLabel.Kind kind = SqlStatementLabel.kindOf(r.sql());
-			IconType tabIcon = r.error() ? IconType.ERROR : SqlStatementLabel.iconFor(kind);
-			Color tabColor = r.error() ? GridTheme.ACCENT_ERROR : SqlStatementLabel.colorFor(kind);
-			resultTabs.setIconAt(idx, Icons.get(tabIcon, 13, tabColor));
-			error = error || r.error();
+			if (resultTabs.getTabCount() > 0) {
+				int idx = (selectIndex >= 0 && selectIndex < resultTabs.getTabCount()) ? selectIndex : 0;
+				resultTabs.setSelectedIndex(idx);
+			}
+		} finally {
+			populatingTabs = false;
 		}
 		if (resultTabs.getTabCount() > 0) {
-			resultTabs.setSelectedIndex(0);
-			ensureTabBuilt(0); // se a selecao ja era 0, o ChangeListener nao dispara
+			ensureTabBuilt(resultTabs.getSelectedIndex()); // o ChangeListener ficou mudo durante a montagem
 			showResultsCard();
 		} else {
 			showEmptyState();
 		}
-		owner.statusBar().setText(" " + results.size() + " instrucao(oes) executada(s), " + grids + " com resultado"
+		owner.statusBar().setText(" " + results.size() + " instrução(ões) executada(s), " + grids + " com resultado"
 				+ (error ? " - parou em erro" : ""));
 	}
 
@@ -482,13 +604,17 @@ public final class ResultsAreaController {
 	 * ja fechada havia muito tempo.
 	 */
 	public void forgetTab(SqlEditorPane tab) {
+		selectedResultByTab.remove(tab);
+		if (shownEditor == tab) {
+			shownEditor = null;
+		}
 		List<QueryResult> results = resultsByTab.remove(tab);
 		if (results == null) {
 			return;
 		}
 		List<SqlExecutionEngine.ResultCursor> toClose = new ArrayList<>();
 		for (QueryResult r : results) {
-			statusRefreshByResult.remove(r);
+			discardBuiltGrid(r);
 			SqlExecutionEngine.ResultCursor cursor = r.cursor();
 			if (cursor != null && openCursors.remove(cursor)) {
 				cursor.exhausted = true;
@@ -542,12 +668,16 @@ public final class ResultsAreaController {
 	public void rememberTab(SqlEditorPane tab, List<QueryResult> results) {
 		List<QueryResult> previous = resultsByTab.put(tab, results);
 		if (previous != null && previous != results) {
-			// Os resultados anteriores desta aba saem de cena: solta o callback
-			// da barra de status de cada um — ele prendia a grade e o modelo
-			// INTEIRO na memoria (vazamento a cada reexecucao da aba, so
-			// limpo ao fechar a aba).
+			// Os resultados anteriores desta aba saem de cena: descarta a grade
+			// montada e o callback da barra de status de cada um — prendiam a
+			// grade e o modelo INTEIRO na memoria (vazamento a cada reexecucao
+			// da aba, so limpo ao fechar a aba).
+			java.util.Set<QueryResult> kept = java.util.Collections.newSetFromMap(new IdentityHashMap<>());
+			kept.addAll(results);
 			for (QueryResult old : previous) {
-				statusRefreshByResult.remove(old);
+				if (!kept.contains(old)) {
+					discardBuiltGrid(old);
+				}
 			}
 		}
 	}
@@ -651,7 +781,12 @@ public final class ResultsAreaController {
 
 		wireGridEditing(grid, resultStatusBar, model, schemaName);
 
-		return new ResultView(grid, resultStatusBar).asComponent();
+		JComponent panel = new ResultView(grid, resultStatusBar).asComponent();
+		BuiltGrid previous = builtGrids.put(r, new BuiltGrid(panel, grid));
+		if (previous != null && previous.grid() != grid) {
+			previous.grid().dispose();
+		}
+		return panel;
 	}
 
 	/**
@@ -733,7 +868,7 @@ public final class ResultsAreaController {
 					}
 				} catch (Exception ex) {
 					com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao contar o total exato do resultado", ex);
-					owner.statusBar().setText(" Nao foi possivel contar o total exato: "
+					owner.statusBar().setText(" Não foi possível contar o total exato: "
 							+ ((ex.getCause() != null) ? ex.getCause().getMessage() : ex.getMessage()));
 				}
 			}
@@ -769,8 +904,8 @@ public final class ResultsAreaController {
 			if (editController.isEditModeOn()) {
 				if (editController.hasPendingChanges()) {
 					JOptionPane.showMessageDialog(owner,
-							"Salve ou descarte as alteracoes pendentes antes de desativar o modo de edicao.",
-							"Modo de edicao", JOptionPane.WARNING_MESSAGE);
+							"Salve ou descarte as alterações pendentes antes de desativar o modo de edição.",
+							"Modo de edição", JOptionPane.WARNING_MESSAGE);
 					return;
 				}
 				editController.setEditModeOn(false);
@@ -941,12 +1076,12 @@ public final class ResultsAreaController {
 		}
 		List<String> statements = editController.pendingScript(owner.connectionManager().dialect());
 		if (statements.isEmpty()) {
-			owner.statusBar().setText(" Nenhuma alteracao pendente para gerar SQL.");
+			owner.statusBar().setText(" Nenhuma alteração pendente para gerar SQL.");
 			return;
 		}
 		EditableTarget target = editController.target();
 		String where = (target.schema() != null ? target.schema() + "." : "") + target.table();
-		String sql = "-- Alteracoes pendentes em " + where + " (NAO salvas no banco)\n"
+		String sql = "-- Alterações pendentes em " + where + " (NÃO salvas no banco)\n"
 				+ String.join("\n", statements) + "\n";
 
 		org.fife.ui.rsyntaxtextarea.RSyntaxTextArea area = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea(sql);
@@ -957,23 +1092,23 @@ public final class ResultsAreaController {
 		scroll.setPreferredSize(new java.awt.Dimension(owner.scaledPx(760), owner.scaledPx(300)));
 
 		javax.swing.JDialog dialog = new javax.swing.JDialog(owner,
-				"SQL das alteracoes (" + statements.size() + " instrucao(oes))", true);
+				"SQL das alterações (" + statements.size() + " instrucao(oes))", true);
 		JButton copy = new JButton("Copiar");
 		copy.addActionListener(e -> {
 			java.awt.Toolkit.getDefaultToolkit().getSystemClipboard()
 					.setContents(new java.awt.datatransfer.StringSelection(sql), null);
-			owner.statusBar().setText(" SQL das alteracoes copiado.");
+			owner.statusBar().setText(" SQL das alterações copiado.");
 			dialog.dispose();
 		});
 		JButton openTab = new JButton("Abrir em nova aba");
 		openTab.addActionListener(e -> {
-			String title = "Alteracoes " + target.table();
+			String title = "Alterações " + target.table();
 			int n = 1;
 			while (owner.titleExists(title)) {
-				title = "Alteracoes " + target.table() + " " + (++n);
+				title = "Alterações " + target.table() + " " + (++n);
 			}
 			if (owner.addQueryTab(title, sql)) {
-				owner.statusBar().setText(" SQL das alteracoes aberto numa aba nova (nada foi salvo no banco).");
+				owner.statusBar().setText(" SQL das alterações aberto numa aba nova (nada foi salvo no banco).");
 			}
 			dialog.dispose();
 		});
@@ -984,7 +1119,7 @@ public final class ResultsAreaController {
 		buttons.add(close);
 		buttons.add(openTab);
 		buttons.add(copy);
-		JLabel note = new JLabel("As alteracoes continuam pendentes na grade; use \"Salvar alteracoes\" para gravar.");
+		JLabel note = new JLabel("As alterações continuam pendentes na grade; use \"Salvar alterações\" para gravar.");
 		note.setForeground(GridTheme.MUTED_TEXT);
 		JPanel south = new JPanel(new BorderLayout(0, 8));
 		south.add(note, BorderLayout.NORTH);
@@ -1010,14 +1145,14 @@ public final class ResultsAreaController {
 			return;
 		}
 		if (!owner.connectionManager().isConnected()) {
-			owner.statusBar().setText(" Conecte-se a uma base antes de salvar alteracoes.");
+			owner.statusBar().setText(" Conecte-se a uma base antes de salvar alterações.");
 			return;
 		}
 		int pending = editController.pendingCount();
 		int ok = JOptionPane.showConfirmDialog(owner,
-				"Salvar " + pending + " alteracao(oes) pendente(s) na tabela \"" + editController.target().table()
-						+ "\"?\nIsto grava direto no banco (uma unica transacao; tudo ou nada).",
-				"Salvar alteracoes", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+				"Salvar " + pending + " alteração(ões) pendente(s) na tabela \"" + editController.target().table()
+						+ "\"?\nIsto grava direto no banco (uma única transação; tudo ou nada).",
+				"Salvar alterações", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		if (ok != JOptionPane.YES_OPTION) {
 			return;
 		}
@@ -1039,11 +1174,11 @@ public final class ResultsAreaController {
 				editController.setApplyInProgress(false);
 				try {
 					GridEditController.ApplyResult result = get();
-					owner.statusBar().setText(" Alteracoes salvas: " + result.inserted() + " inserida(s), "
+					owner.statusBar().setText(" Alterações salvas: " + result.inserted() + " inserida(s), "
 							+ result.updated() + " atualizada(s), " + result.deleted() + " excluida(s).");
 					grid.table().repaint();
 				} catch (Exception ex) {
-					owner.showError("Falha ao salvar as alteracoes da grade", ex);
+					owner.showError("Falha ao salvar as alterações da grade", ex);
 				} finally {
 					refreshEditUi.run();
 				}
@@ -1113,8 +1248,8 @@ public final class ResultsAreaController {
 			protected void done() {
 				try {
 					if (!get()) {
-						owner.statusBar().setText(" Memoria quase cheia (" + MemoryGuard.usageLabel()
-								+ "): a grade parou de buscar mais linhas. Feche resultados que nao usa mais.");
+						owner.statusBar().setText(" Memória quase cheia (" + MemoryGuard.usageLabel()
+								+ "): a grade parou de buscar mais linhas. Feche resultados que não usa mais.");
 					}
 				} catch (Exception ex) {
 					Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
@@ -1156,9 +1291,9 @@ public final class ResultsAreaController {
 	/** Confirmacao antes de carregar o restante de um resultado ja grande — ver uso em {@link #buildGridPanel}. */
 	private boolean confirmLoadAll() {
 		int ok = JOptionPane.showConfirmDialog(owner,
-				"Este resultado ja tem varias linhas carregadas. Carregar TODAS as linhas restantes pode ser lento "
-						+ "e usar bastante memoria, dependendo do tamanho da consulta.\n"
-						+ "(O carregamento para sozinho se a memoria da aplicacao ficar quase cheia.)\n\nContinuar?",
+				"Este resultado já tem várias linhas carregadas. Carregar TODAS as linhas restantes pode ser lento "
+						+ "e usar bastante memória, dependendo do tamanho da consulta.\n"
+						+ "(O carregamento para sozinho se a memória da aplicação ficar quase cheia.)\n\nContinuar?",
 				"Carregar todas as linhas", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
 		return ok == JOptionPane.YES_OPTION;
 	}
@@ -1238,15 +1373,15 @@ public final class ResultsAreaController {
 				com.nureal.ide.compartilhado.log.AppLogger.warning("Falha ao carregar linhas", error);
 				owner.statusBar().setText(" Erro ao carregar linhas: " + error.getMessage());
 			} else if (stoppedByMemory != null) {
-				owner.statusBar().setText(" Carregamento pausado: memoria quase cheia (" + stoppedByMemory + "), "
+				owner.statusBar().setText(" Carregamento pausado: memória quase cheia (" + stoppedByMemory + "), "
 						+ formatRows(rows) + " linhas carregadas.");
 				JOptionPane.showMessageDialog(owner,
-						"O carregamento foi pausado em " + formatRows(rows) + " linhas porque a memoria da aplicacao "
+						"O carregamento foi pausado em " + formatRows(rows) + " linhas porque a memória da aplicação "
 								+ "esta quase cheia (" + stoppedByMemory + ").\n\n"
-								+ "As linhas ja carregadas continuam na grade (e sao as que seguem para uma exportacao "
+								+ "As linhas já carregadas continuam na grade (e são as que seguem para uma exportação "
 								+ "que estiver aguardando).\nPara resultados deste tamanho, filtre a consulta "
 								+ "(WHERE/LIMIT) ou feche outros resultados e tente de novo.",
-						"Memoria quase cheia", JOptionPane.WARNING_MESSAGE);
+						"Memória quase cheia", JOptionPane.WARNING_MESSAGE);
 			} else if (cancelled) {
 				owner.statusBar().setText(" Carregamento cancelado (" + formatRows(rows)
 						+ " linhas carregadas — role a grade ou clique em carregar para continuar).");
@@ -1268,7 +1403,7 @@ public final class ResultsAreaController {
 		List<SqlExecutionEngine.ResultCursor> all = new ArrayList<>(openCursors);
 		openCursors.clear();
 		all.forEach(c -> c.exhausted = true);
-		closeInBackground(all, "conexao encerrada", this::refreshVisibleStatus);
+		closeInBackground(all, "conexão encerrada", this::refreshVisibleStatus);
 	}
 
 	/** Cursor de paginacao parado ha mais que isto e fechado — ver {@link #expireIdleCursors}. */
@@ -1292,8 +1427,8 @@ public final class ResultsAreaController {
 				expired.add(c);
 			}
 		}
-		closeInBackground(expired, "cursor liberado apos " + (CURSOR_IDLE_TIMEOUT_MS / 60_000)
-				+ " min sem uso, para nao prender recursos no banco", this::refreshVisibleStatus);
+		closeInBackground(expired, "cursor liberado após " + (CURSOR_IDLE_TIMEOUT_MS / 60_000)
+				+ " min sem uso, para não prender recursos no banco", this::refreshVisibleStatus);
 	}
 
 	/** Atualiza a barra de cada resultado montado (ex.: depois de fechar cursores em segundo plano). */
@@ -1328,7 +1463,7 @@ public final class ResultsAreaController {
 	/** Exporta um resultado especifico (este) para um arquivo Excel. */
 	private void exportResult(QueryResult r) {
 		if (r.model() == null) {
-			JOptionPane.showMessageDialog(owner, "Este resultado nao possui dados tabulares para exportar.",
+			JOptionPane.showMessageDialog(owner, "Este resultado não possui dados tabulares para exportar.",
 					"Exportar para Excel", JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
@@ -1369,8 +1504,8 @@ public final class ResultsAreaController {
 			return;
 		}
 		int choice = JOptionPane.showConfirmDialog(owner,
-				"Este resultado ainda nao foi totalmente carregado (" + r.model().getRowCount()
-						+ " linha(s) ate agora).\n\nExportar o resultado COMPLETO? Isso carrega todas as linhas "
+				"Este resultado ainda não foi totalmente carregado (" + r.model().getRowCount()
+						+ " linha(s) até agora).\n\nExportar o resultado COMPLETO? Isso carrega todas as linhas "
 						+ "restantes antes de exportar (pode demorar em resultados grandes).",
 				"Exportar resultado", JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
 		if (choice == JOptionPane.CANCEL_OPTION || choice == JOptionPane.CLOSED_OPTION) {
@@ -1437,7 +1572,7 @@ public final class ResultsAreaController {
 		}
 		QueryResult r = lastResults.get(idx);
 		if (r.model() == null) {
-			JOptionPane.showMessageDialog(owner, "Esta aba nao possui dados tabulares para exportar.",
+			JOptionPane.showMessageDialog(owner, "Esta aba não possui dados tabulares para exportar.",
 					"Exportar para Excel", JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
@@ -1464,7 +1599,7 @@ public final class ResultsAreaController {
 			return;
 		}
 		int choice = JOptionPane.showConfirmDialog(owner,
-				pending.size() + " resultado(s) desta lista ainda nao foram totalmente carregados.\n\n"
+				pending.size() + " resultado(s) desta lista ainda não foram totalmente carregados.\n\n"
 						+ "Exportar TODOS completos? Isso carrega as linhas restantes de cada um antes de "
 						+ "exportar (pode demorar em resultados grandes).",
 				"Exportar todos", JOptionPane.YES_NO_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE);
@@ -1520,7 +1655,7 @@ public final class ResultsAreaController {
 
 	/** Monta a aba "Instrucoes SQL" (Resultado x SQL executado), estilo PL/SQL Developer. */
 	private ExcelExporter.TableSheet instructionsSheet(List<QueryResult> results) {
-		DefaultTableModel m = new DefaultTableModel(new Object[] { "Resultado", "Instrucao SQL" }, 0) {
+		DefaultTableModel m = new DefaultTableModel(new Object[] { "Resultado", "Instrução SQL" }, 0) {
 			@Override
 			public boolean isCellEditable(int r, int c) {
 				return false;
@@ -1552,6 +1687,6 @@ public final class ResultsAreaController {
 				return m.getValueAt(linha, coluna);
 			}
 		};
-		return new ExcelExporter.TableSheet("Instrucoes SQL", exportable);
+		return new ExcelExporter.TableSheet("Instruções SQL", exportable);
 	}
 }

@@ -135,6 +135,6 @@ class NormalizationAdvisorTest {
         List<ForeignKeyInfo> fks = List.of(new ForeignKeyInfo(null, List.of("cliente_id"), "clientes",
                 List.of("id"), "CASCADE", "RESTRICT"));
         List<String> out = NormalizationAdvisor.analyze("pedidos", cols, fks, List.of());
-        assertTrue(out.stream().anyMatch(s -> s.contains("cliente_id") && s.contains("indice")), out.toString());
+        assertTrue(out.stream().anyMatch(s -> s.contains("cliente_id") && s.contains("índice")), out.toString());
     }
 }

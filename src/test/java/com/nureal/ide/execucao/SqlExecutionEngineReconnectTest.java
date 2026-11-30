@@ -54,7 +54,7 @@ class SqlExecutionEngineReconnectTest {
 
 		assertEquals(0, executedOnFresh.get(), "a escrita nao pode ser reenviada");
 		assertEquals(1, results.size());
-		assertTrue(results.get(0).message().contains("pode ou nao ter sido aplicada"), results.get(0).message());
+		assertTrue(results.get(0).message().contains("pode ou não ter sido aplicada"), results.get(0).message());
 	}
 
 	@Test

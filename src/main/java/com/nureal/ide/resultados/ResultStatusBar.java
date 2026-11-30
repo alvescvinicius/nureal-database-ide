@@ -1,5 +1,6 @@
 package com.nureal.ide.resultados;
 
+import com.nureal.ide.compartilhado.designsystem.Density;
 import com.nureal.ide.janela.MainWindow;
 import com.nureal.ide.resultados.grade.GridClipboard;
 import com.nureal.ide.resultados.grade.SelectionStats;
@@ -108,7 +109,7 @@ final class ResultStatusBar {
      * que o usuario liga o modo de proposito, evitando edicoes acidentais
      * so por estar navegando/selecionando linhas para copiar.
      */
-    private final JButton editModeToggle = new JButton("Ativar edicao");
+    private final JButton editModeToggle = new JButton("Ativar edição");
     private final JButton addRowButton = new JButton("Nova linha");
     private final JButton deleteRowsButton = new JButton("Excluir linha(s)");
     private final JLabel pendingLabel = new JLabel();
@@ -119,7 +120,7 @@ final class ResultStatusBar {
      * rodar depois.
      */
     private final JButton generateSqlButton = new JButton("Gerar SQL");
-    private final JButton saveChangesButton = new JButton("Salvar alteracoes");
+    private final JButton saveChangesButton = new JButton("Salvar alterações");
 
     ResultStatusBar() {
         exportButton.setIcon(Icons.get(IconType.EXPORT, 14, MainWindow.ACCENT));
@@ -132,12 +133,10 @@ final class ResultStatusBar {
         exportMenu.add(exportJsonItem);
         exportButton.addActionListener(e -> exportMenu.show(exportButton, 0, exportButton.getHeight()));
 
-        // Mesmo padrao "contorno" de botao secundario usado em qualquer
-        // dialogo do app (ver Buttons#styleSecondary) — antes estes eram
-        // botoes PADRAO do FlatLaf, sem o mesmo raio/borda/espacamento das
-        // acoes secundarias em outros lugares (DdlAssistantDialog,
-        // FkInspectorWindow, CellContentViewer).
-        Buttons.styleSecondary(exportButton);
+        // Botao plano de barra (ver Buttons#styleBarButton), nao mais o
+        // contorno arredondado dos dialogos — aqui ele virava uma "pilula"
+        // destoando do rodape fino.
+        Buttons.styleBarButton(exportButton);
         // "Carregar todas as linhas restantes" e "Ver total exato" viram
         // LINKS discretos (sem fundo/borda de botao) — nenhum dos dois e
         // mais a acao PRINCIPAL desta barra (paginacao agora e automatica ao
@@ -159,12 +158,17 @@ final class ResultStatusBar {
             }
         });
 
-        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
+        JPanel left = new JPanel(new FlowLayout(FlowLayout.LEFT, Density.pick(8, 6), Density.pick(3, 0)));
         left.add(info);
         left.add(selectionSummary);
         left.add(loadAllButton);
         left.add(exactTotalButton);
-        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 3));
+        JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, Density.pick(8, 6), Density.pick(3, 0)));
+        // "Ativar edicao" mora AQUI, na mesma linha da contagem e do
+        // Exportar: antes ocupava sozinho uma linha inteira acima da barra.
+        // A linha de edicao (Nova linha, Excluir, Salvar...) so aparece com
+        // o modo ligado — ver setEditModeUi.
+        right.add(editModeToggle);
         right.add(exportButton);
 
         panel.add(left, BorderLayout.WEST);
@@ -195,23 +199,23 @@ final class ResultStatusBar {
         // Nivel TERCIARIO (status auxiliar) — ver Typography.
         Typography.tertiary(pendingLabel);
 
-        // Mesmo padrao secundario/primario de qualquer dialogo do app (ver
-        // Buttons) — "Salvar alteracoes" e a acao de CONFIRMACAO desta barra
-        // (preenchida na cor da marca), o resto e secundario (contorno).
+        // Botoes planos de barra (ver Buttons#styleBarButton) — so "Salvar
+        // alteracoes", a acao de CONFIRMACAO desta barra, continua preenchido
+        // na cor da marca, com a mesma altura dos outros.
         Buttons.bindThemedIcon(generateSqlButton, IconType.COPY, 13, () -> GridTheme.HEADER_FOREGROUND);
         generateSqlButton.setToolTipText("Gerar o UPDATE/INSERT/DELETE das alteracoes pendentes, sem salvar no banco");
         for (JButton btn : new JButton[] { editModeToggle, addRowButton, deleteRowsButton, discardButton,
                 generateSqlButton }) {
-            Buttons.styleSecondary(btn);
+            Buttons.styleBarButton(btn);
         }
         Buttons.stylePrimary(saveChangesButton);
+        saveChangesButton.setMargin(new java.awt.Insets(3, 10, 3, 10));
 
-        JPanel editLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 3));
-        editLeft.add(editModeToggle);
+        JPanel editLeft = new JPanel(new FlowLayout(FlowLayout.LEFT, Density.pick(8, 6), Density.pick(3, 0)));
         editLeft.add(addRowButton);
         editLeft.add(deleteRowsButton);
         editLeft.add(pendingLabel);
-        JPanel editRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 3));
+        JPanel editRight = new JPanel(new FlowLayout(FlowLayout.RIGHT, Density.pick(8, 6), Density.pick(3, 0)));
         editRight.add(generateSqlButton);
         editRight.add(discardButton);
         editRight.add(saveChangesButton);
@@ -219,6 +223,7 @@ final class ResultStatusBar {
         editBar.add(editLeft, BorderLayout.WEST);
         editBar.add(editRight, BorderLayout.EAST);
         editBar.setVisible(false);
+        editModeToggle.setVisible(false); // so quando o resultado e editavel (showEditControls)
         // Comeca com o modo desligado: so o botao de alternar aparece ate o
         // usuario ligar de proposito (ver setEditModeUi/javadoc de editModeToggle).
         setEditModeUi(false);
@@ -312,8 +317,15 @@ final class ResultStatusBar {
 
     /** Mostra/esconde a barra de edicao inteira (o botao de alternar + o resto) — chamado uma vez quando o resultado e capaz de ser editado. */
     void showEditControls(boolean visible) {
-        editBar.setVisible(visible);
+        editable = visible;
+        editModeToggle.setVisible(visible);
+        editBar.setVisible(visible && editModeOn);
     }
+
+    /** O resultado pode ser editado (ver {@link #showEditControls}). */
+    private boolean editable;
+    /** Modo de edicao ligado (ver {@link #setEditModeUi}). */
+    private boolean editModeOn;
 
     /**
      * Atualiza o texto do botao de alternar e mostra/esconde TUDO que so faz
@@ -327,7 +339,12 @@ final class ResultStatusBar {
     }
 
     private void setEditModeUi(boolean on) {
-        editModeToggle.setText(on ? "Desativar edicao" : "Ativar edicao");
+        editModeOn = on;
+        editBar.setVisible(editable && on);
+        editModeToggle.setText(on ? "Desativar edição" : "Ativar edição");
+        // Ligado: texto na cor da marca, para ficar claro que a grade esta
+        // editavel; desligado: tom secundario como o resto do rodape.
+        editModeToggle.setForeground(on ? MainWindow.ACCENT : GridTheme.MUTED_TEXT);
         addRowButton.setVisible(on);
         deleteRowsButton.setVisible(on);
         pendingLabel.setVisible(on);
@@ -353,7 +370,7 @@ final class ResultStatusBar {
      * (para {@code Excluir linha(s)}).
      */
     void updatePendingState(int pendingCount, boolean hasSelection) {
-        pendingLabel.setText(pendingCount > 0 ? pendingCount + " alteracao(oes) pendente(s)" : "");
+        pendingLabel.setText(pendingCount > 0 ? pendingCount + " alteração(ões) pendente(s)" : "");
         saveChangesButton.setEnabled(pendingCount > 0);
         discardButton.setEnabled(pendingCount > 0);
         generateSqlButton.setEnabled(pendingCount > 0);
@@ -437,7 +454,7 @@ final class ResultStatusBar {
                 : "<html>A leitura deste resultado foi encerrada antes do fim:<br><b>" + escapeHtml(lastIncompleteReason)
                         + "</b><br>Execute a consulta de novo para ver as linhas restantes.</html>");
         info.setText(countPart
-                + "   ·   execucao " + formatCount(lastExecMs) + " ms"
+                + "   ·   execução " + formatCount(lastExecMs) + " ms"
                 + "   ·   busca " + formatCount(lastFetchMs) + " ms");
     }
 
@@ -465,7 +482,7 @@ final class ResultStatusBar {
         StringBuilder text = new StringBuilder(formatCount(stats.cellCount()) + " selecionada(s)");
         if (stats.sum() != null) {
             text.append("   ·   Soma: ").append(formatSumDisplay(stats.sum()));
-            text.append("   ·   Media: ").append(formatSumDisplay(stats.average()));
+            text.append("   ·   Média: ").append(formatSumDisplay(stats.average()));
             text.append("   ·   Min: ").append(formatSumDisplay(stats.min()));
             text.append("   ·   Max: ").append(formatSumDisplay(stats.max()));
             selectionSummary.setToolTipText("Clique para copiar a soma");

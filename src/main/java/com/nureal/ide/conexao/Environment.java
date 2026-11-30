@@ -10,8 +10,8 @@ import java.util.Locale;
  */
 public enum Environment {
     DEVELOPMENT("Desenvolvimento", "DEV", new Color(0x1E9147)),
-    STAGING("Homologacao", "HML", new Color(0xC99A06)),
-    PRODUCTION("Producao", "PROD", new Color(0xD93A3A));
+    STAGING("Homologação", "HML", new Color(0xC99A06)),
+    PRODUCTION("Produção", "PROD", new Color(0xD93A3A));
 
     private final String label;
     private final String badge;

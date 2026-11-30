@@ -20,7 +20,7 @@ public final class MemoryGuard {
     private static final long GC_INTERVAL_MS = 10_000;
 
     /** Mensagem padrao mostrada quando a leitura para por falta de memoria. */
-    public static final String LOW_MEMORY_MESSAGE = "memoria da aplicacao quase cheia";
+    public static final String LOW_MEMORY_MESSAGE = "memória da aplicação quase cheia";
 
     private static volatile long lastGcMillis;
 

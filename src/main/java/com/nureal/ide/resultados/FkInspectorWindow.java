@@ -85,7 +85,7 @@ public final class FkInspectorWindow {
     public static void open(Component ownerComponent, ConexaoAtivaPort connectionManager, String schema,
             TableMetadataCache metadataCache, IntUnaryOperator scale, ForeignKeyInfo fk, List<Object> localValues) {
         if (connectionManager == null || !connectionManager.isConnected()) {
-            JOptionPane.showMessageDialog(ownerComponent, "Conexao fechada — nao e possivel abrir o inspetor.",
+            JOptionPane.showMessageDialog(ownerComponent, "Conexão fechada — não e possível abrir o inspetor.",
                     "Visualizar Origem", JOptionPane.WARNING_MESSAGE);
             return;
         }

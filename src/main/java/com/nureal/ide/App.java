@@ -57,7 +57,7 @@ public class App {
         } catch (RuntimeException ex) {
             // Tema salvo invalido/quebrado nunca impede a IDE de abrir: cai no
             // escuro padrao.
-            AppLogger.warning("Falha ao aplicar o tema salvo; usando o padrao", ex);
+            AppLogger.warning("Falha ao aplicar o tema salvo; usando o padrão", ex);
             ThemeManager.install(AppTheme.DARK);
         }
 
@@ -92,7 +92,7 @@ public class App {
                 // explicacao, mostra o motivo e onde esta o log.
                 AppLogger.severe("Falha ao abrir a janela principal", ex);
                 javax.swing.JOptionPane.showMessageDialog(null,
-                        "A Nureal Database IDE nao conseguiu abrir:\n" + ex
+                        "A Nureal Database IDE não conseguiu abrir:\n" + ex
                                 + "\n\nDetalhes em ~/.nureal-ide/nureal-ide.log",
                         "Nureal Database IDE", javax.swing.JOptionPane.ERROR_MESSAGE);
                 System.exit(1);

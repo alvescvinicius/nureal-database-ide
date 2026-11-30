@@ -115,7 +115,7 @@ final class TableDdlHierarchyDialog {
             JLabel title = new JLabel(schema + "." + tableName);
             Typography.primary(title);
             incluirFilhosCheck = new JCheckBox("Incluir tabelas dependentes (filhas que referenciam esta tabela)");
-            JLabel info = new JLabel("Tabelas PAI (referenciadas por esta) sao sempre incluidas.");
+            JLabel info = new JLabel("Tabelas PAI (referenciadas por esta) são sempre incluidas.");
             Typography.tertiary(info);
             panel.add(title, BorderLayout.NORTH);
             JPanel middle = new JPanel(new BorderLayout());

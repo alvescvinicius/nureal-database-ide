@@ -81,10 +81,10 @@ public final class LocalVault implements CredentialCipher {
         try {
             combined = Base64.getDecoder().decode(base64);
         } catch (IllegalArgumentException ex) {
-            throw new GeneralSecurityException("Conteudo cifrado invalido.", ex);
+            throw new GeneralSecurityException("Conteúdo cifrado inválido.", ex);
         }
         if (combined.length <= GCM_IV_LENGTH_BYTES) {
-            throw new GeneralSecurityException("Conteudo cifrado invalido (tamanho).");
+            throw new GeneralSecurityException("Conteúdo cifrado inválido (tamanho).");
         }
         byte[] iv = new byte[GCM_IV_LENGTH_BYTES];
         byte[] cipherText = new byte[combined.length - GCM_IV_LENGTH_BYTES];
@@ -148,7 +148,7 @@ public final class LocalVault implements CredentialCipher {
             Files.setAttribute(keyFile, "dos:hidden", true);
         } catch (Exception notWindows) {
             // nao e NTFS/Windows: ignora, nao ha atributo "hidden" no POSIX puro
-            AppLogger.fine("Atributo dos:hidden indisponivel (esperado fora do Windows/NTFS)", notWindows);
+            AppLogger.fine("Atributo dos:hidden indisponível (esperado fora do Windows/NTFS)", notWindows);
         }
     }
 }

@@ -129,8 +129,8 @@ public final class TablePopulatorDialog {
             quantityField = new JTextField("100", 8);
             form.add(quantityField, c);
 
-            JLabel banner = new JLabel("Colunas FK usam valores JA EXISTENTES na tabela pai (nunca cria linha nela)."
-                    + " Corrija o gerador de uma coluna pelo combo, se a deteccao automatica errar.");
+            JLabel banner = new JLabel("Colunas FK usam valores JÁ EXISTENTES na tabela pai (nunca cria linha nela)."
+                    + " Corrija o gerador de uma coluna pelo combo, se a deteccao automática errar.");
             Typography.tertiary(banner);
             banner.setBorder(BorderFactory.createEmptyBorder(0, 10, 6, 10));
 
@@ -210,7 +210,7 @@ public final class TablePopulatorDialog {
             try {
                 quantidade = Integer.parseInt(quantityField.getText().trim());
             } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(dialog, "Informe um numero valido de linhas.", "Popular tabela",
+                JOptionPane.showMessageDialog(dialog, "Informe um número válido de linhas.", "Popular tabela",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -230,7 +230,7 @@ public final class TablePopulatorDialog {
             List<String> fkSemAmostraObrigatoria = colunasFkSemAmostraObrigatoria();
             if (!fkSemAmostraObrigatoria.isEmpty()) {
                 JOptionPane.showMessageDialog(dialog,
-                        "Nao e possivel popular: a(s) coluna(s) obrigatoria(s) " + fkSemAmostraObrigatoria
+                        "Não e possível popular: a(s) coluna(s) obrigatória(s) " + fkSemAmostraObrigatoria
                                 + " referenciam tabela(s) pai VAZIA(S) (sem nenhuma linha pra amostrar). "
                                 + "Popule a tabela pai primeiro.",
                         "Popular tabela", JOptionPane.ERROR_MESSAGE);
@@ -317,7 +317,7 @@ public final class TablePopulatorDialog {
                         int inseridas = get();
                         progressLabel.setText(" " + inseridas + " linha(s) inseridas.");
                         String msg = cancelado[0]
-                                ? "Cancelado: " + inseridas + " linha(s) ja inseridas em \"" + tableName + "\"."
+                                ? "Cancelado: " + inseridas + " linha(s) já inseridas em \"" + tableName + "\"."
                                 : inseridas + " linha(s) inseridas em \"" + tableName + "\" com sucesso.";
                         JOptionPane.showMessageDialog(dialog, msg, "Popular tabela",
                                 JOptionPane.INFORMATION_MESSAGE);

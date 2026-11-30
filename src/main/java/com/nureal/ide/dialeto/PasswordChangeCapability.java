@@ -42,7 +42,7 @@ public interface PasswordChangeCapability {
      * Lanca {@link SQLException} com a causa se nao conseguir.
      */
     default void changeOwnPassword(ConnectionProfile profile, String newPassword) throws SQLException {
-        throw new SQLFeatureNotSupportedException("Este banco nao permite trocar a senha pela IDE.");
+        throw new SQLFeatureNotSupportedException("Este banco não permite trocar a senha pela IDE.");
     }
 
     /** {@code true} se o erro e de usuario/senha recusados (SQLState 28xxx ou mensagem tipica). */

@@ -96,7 +96,7 @@ public final class ThemeManager {
                 }
             }
         } catch (IOException ex) {
-            AppLogger.fine("Nao foi possivel ler o tema salvo: " + file, ex);
+            AppLogger.fine("Não foi possível ler o tema salvo: " + file, ex);
         }
         return AppTheme.DARK;
     }
@@ -109,7 +109,7 @@ public final class ThemeManager {
             }
             ArquivoSeguro.write(file, "# Nureal Database IDE - tema\ntheme=" + theme.name() + "\n");
         } catch (IOException ex) {
-            AppLogger.fine("Nao foi possivel gravar o tema: " + file, ex);
+            AppLogger.fine("Não foi possível gravar o tema: " + file, ex);
         }
     }
 

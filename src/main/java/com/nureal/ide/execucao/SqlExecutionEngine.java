@@ -143,7 +143,7 @@ public final class SqlExecutionEngine {
 				// transacao de leitura antes (os cursores dela ficam com as
 				// linhas ja carregadas, marcados como parciais).
 				releaseReadScope(scopedCursors,
-						"cursor encerrado para executar a instrucao " + n + " fora da transacao de leitura");
+						"cursor encerrado para executar a instrução " + n + " fora da transação de leitura");
 				readScope = null;
 			}
 			boolean retriedAfterReconnect = false;
@@ -199,7 +199,7 @@ public final class SqlExecutionEngine {
 						// aborta: os outros cursores dela nao conseguem mais ler.
 						// Encerra ja (ROLLBACK), em vez de deixar a conexao do
 						// terminal presa numa transacao abortada.
-						releaseReadScope(scopedCursors, "leitura interrompida pelo erro da instrucao " + n);
+						releaseReadScope(scopedCursors, "leitura interrompida pelo erro da instrução " + n);
 						readScope = null;
 					}
 					long execMs = (System.nanoTime() - t0) / 1_000_000L;
@@ -213,13 +213,13 @@ public final class SqlExecutionEngine {
 					if (recovery != null && !isCancelled.get() && ConnectionRetry.isConnectionLost(conn)) {
 						if (readScope != null) {
 							// Conexao morta: os cursores abertos nela tambem morreram.
-							releaseReadScope(scopedCursors, "a conexao caiu");
+							releaseReadScope(scopedCursors, "a conexão caiu");
 							readScope = null;
 						}
 						try {
 							conn = recovery.reconnect();
 						} catch (SQLException reconnectEx) {
-							message += "\nA conexao caiu e nao foi possivel reconectar: " + reconnectEx.getMessage();
+							message += "\nA conexão caiu e não foi possível reconectar: " + reconnectEx.getMessage();
 							recordError(results, combinedLines, combinedSql, sql, n, kind, message, execMs);
 							combinedError |= kind != SqlStatementLabel.Kind.SELECT;
 							combinedExecMs += (kind != SqlStatementLabel.Kind.SELECT) ? execMs : 0;
@@ -229,8 +229,8 @@ public final class SqlExecutionEngine {
 							retriedAfterReconnect = true;
 							continue;
 						}
-						message = "A conexao caiu durante esta instrucao e ja foi restabelecida.\n"
-								+ "Ela pode ou nao ter sido aplicada no banco — confira antes de executar de novo.\n"
+						message = "A conexão caiu durante esta instrução e já foi restabelecida.\n"
+								+ "Ela pode ou não ter sido aplicada no banco — confira antes de executar de novo.\n"
 								+ "(" + ex.getMessage() + ")";
 					}
 					recordError(results, combinedLines, combinedSql, sql, n, kind, message, execMs);
@@ -482,7 +482,7 @@ public final class SqlExecutionEngine {
 		try {
 			return Class.forName(md.getColumnClassName(col));
 		} catch (Exception ex) {
-			AppLogger.fine("Nao foi possivel resolver a classe da coluna via metadata; usando Object", ex);
+			AppLogger.fine("Não foi possível resolver a classe da coluna via metadata; usando Object", ex);
 			return Object.class;
 		}
 	}
@@ -544,7 +544,7 @@ public final class SqlExecutionEngine {
 			try {
 				long len = blob.length();
 				if (len > MAX_LOB_BYTES) {
-					return "[binario de " + humanSize(len) + " — grande demais para carregar na grade]";
+					return "[binário de " + humanSize(len) + " — grande demais para carregar na grade]";
 				}
 				return len == 0 ? new byte[0] : blob.getBytes(1, (int) len);
 			} finally {

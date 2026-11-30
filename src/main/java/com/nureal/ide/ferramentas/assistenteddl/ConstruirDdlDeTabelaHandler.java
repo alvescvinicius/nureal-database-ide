@@ -41,11 +41,11 @@ public final class ConstruirDdlDeTabelaHandler {
         }
         if (!SqlIdentifiers.isValid(tableName)) {
             return ConstruirDdlDeTabelaOutput.erro(ErroDeValidacao.NOME_INVALIDO,
-                    "Nome de tabela invalido: \"" + tableName + "\". Use letras, numeros e _ (nao pode comecar com numero).");
+                    "Nome de tabela inválido: \"" + tableName + "\". Use letras, números e _ (não pode começar com número).");
         }
         if (input.tableNameJaExiste()) {
             return ConstruirDdlDeTabelaOutput.erro(ErroDeValidacao.NOME_DUPLICADO,
-                    "Ja existe uma tabela chamada \"" + tableName + "\".");
+                    "Já existe uma tabela chamada \"" + tableName + "\".");
         }
         if (input.newColumns().isEmpty()) {
             return ConstruirDdlDeTabelaOutput.erro(ErroDeValidacao.SEM_COLUNAS, "Adicione pelo menos uma coluna.");

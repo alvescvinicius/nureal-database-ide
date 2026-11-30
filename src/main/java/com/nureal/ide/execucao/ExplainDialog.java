@@ -84,8 +84,8 @@ public final class ExplainDialog {
             Map.entry("query_block", "Bloco de consulta"),
             Map.entry("nested_loop", "Loop aninhado (nested loop join)"),
             Map.entry("grouping_operation", "Agrupamento (GROUP BY)"),
-            Map.entry("ordering_operation", "Ordenacao (ORDER BY)"),
-            Map.entry("duplicates_removal", "Remocao de duplicados (DISTINCT)"),
+            Map.entry("ordering_operation", "Ordenação (ORDER BY)"),
+            Map.entry("duplicates_removal", "Remoção de duplicados (DISTINCT)"),
             Map.entry("materialized_from_subquery", "Subconsulta materializada"),
             Map.entry("union_result", "Uniao (UNION)"),
             Map.entry("attached_subqueries", "Subconsultas correlacionadas"),
@@ -147,7 +147,7 @@ public final class ExplainDialog {
         if ("query_block".equals(keyName) && attrs.containsKey("select_id")) {
             return "Bloco de consulta #" + trimNumber(attrs.get("select_id"));
         }
-        return keyName == null ? "Plano de execucao" : humanize(keyName);
+        return keyName == null ? "Plano de execução" : humanize(keyName);
     }
 
     private static String trimNumber(Object value) {
@@ -227,7 +227,7 @@ public final class ExplainDialog {
         }
 
         void show() {
-            dialog = new JDialog(owner, "Plano de execucao (EXPLAIN)", JDialog.ModalityType.MODELESS);
+            dialog = new JDialog(owner, "Plano de execução (EXPLAIN)", JDialog.ModalityType.MODELESS);
             dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
             dialog.setLayout(new BorderLayout());
 
@@ -235,8 +235,8 @@ public final class ExplainDialog {
             try {
                 root = JsonParser.parse(explainJson);
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(owner, "Nao foi possivel interpretar o plano (JSON invalido):\n"
-                        + ex.getMessage(), "Plano de execucao", JOptionPane.ERROR_MESSAGE);
+                JOptionPane.showMessageDialog(owner, "Não foi possível interpretar o plano (JSON inválido):\n"
+                        + ex.getMessage(), "Plano de execução", JOptionPane.ERROR_MESSAGE);
                 return;
             }
             DefaultMutableTreeNode rootNode = buildNode(null, root);
@@ -304,7 +304,7 @@ public final class ExplainDialog {
 
         private void showDetails(NodeInfo info) {
             if (info.attributes.isEmpty()) {
-                details.setText("(sem atributos proprios — veja os nos filhos)");
+                details.setText("(sem atributos próprios — veja os nos filhos)");
                 return;
             }
             StringBuilder sb = new StringBuilder();
@@ -320,7 +320,7 @@ public final class ExplainDialog {
             sqlLabel.setToolTipText(sql);
             Typography.tertiary(sqlLabel);
 
-            JLabel legend = new JLabel("Amarelo = table scan completo (ALL) — considere um indice.");
+            JLabel legend = new JLabel("Amarelo = table scan completo (ALL) — considere um índice.");
             Typography.tertiary(legend);
 
             JButton rawJson = new JButton("Ver JSON bruto");

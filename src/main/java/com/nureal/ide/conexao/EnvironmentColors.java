@@ -70,7 +70,7 @@ public final class EnvironmentColors {
                 }
             }
         } catch (IOException ex) {
-            AppLogger.fine("Nao foi possivel ler as cores dos ambientes", ex);
+            AppLogger.fine("Não foi possível ler as cores dos ambientes", ex);
         }
     }
 
@@ -82,7 +82,7 @@ public final class EnvironmentColors {
         try {
             ArquivoSeguro.write(file, sb.toString());
         } catch (IOException ex) {
-            AppLogger.warning("Nao foi possivel gravar as cores dos ambientes", ex);
+            AppLogger.warning("Não foi possível gravar as cores dos ambientes", ex);
         }
     }
 

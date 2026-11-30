@@ -42,7 +42,7 @@ public final class UpdateBanner extends JPanel {
     private final JLabel messageLabel = new JLabel();
     private final JButton installButton = new JButton("Baixar");
     private final JButton notesButton = new JButton("Ver notas");
-    private final JButton skipButton = new JButton("Ignorar esta versao");
+    private final JButton skipButton = new JButton("Ignorar esta versão");
     private final JButton closeButton;
 
     public UpdateBanner(Runnable onInstall, Runnable onViewNotes, Runnable onSkip, Runnable onDismiss) {
@@ -68,7 +68,7 @@ public final class UpdateBanner extends JPanel {
         skipButton.addActionListener(e -> onSkip.run());
 
         closeButton = Buttons.iconButton(IconType.CLOSE, 14, () -> GridTheme.MUTED_TEXT);
-        closeButton.setToolTipText("Fechar (continua avisando na proxima checagem)");
+        closeButton.setToolTipText("Fechar (continua avisando na próxima checagem)");
         closeButton.addActionListener(e -> onDismiss.run());
 
         JPanel right = new JPanel(new FlowLayout(FlowLayout.RIGHT, Spacing.SM, 0));
@@ -86,8 +86,8 @@ public final class UpdateBanner extends JPanel {
     /** Preenche o texto/icone com os dados de {@code release} e exibe a faixa. */
     public void showUpdate(GithubRelease release) {
         iconLabel.setIcon(Icons.get(IconType.INFO, 16, MainWindow.ACCENT));
-        messageLabel.setText("Nova versao disponivel: " + release.name()
-                + " (voce esta na " + com.nureal.ide.atualizacao.AppVersion.current() + ")");
+        messageLabel.setText("Nova versão disponível: " + release.name()
+                + " (você esta na " + com.nureal.ide.atualizacao.AppVersion.current() + ")");
         setVisible(true);
         revalidate();
         repaint();

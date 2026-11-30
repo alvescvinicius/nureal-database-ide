@@ -72,7 +72,7 @@ public final class CellContentViewer {
 
     public static void show(Component parent, String columnName, String sqlType, Object rawValue) {
         java.awt.Window owner = SwingUtilities.getWindowAncestor(parent);
-        JDialog dialog = new JDialog(owner, "Conteudo completo: " + columnName, JDialog.ModalityType.MODELESS);
+        JDialog dialog = new JDialog(owner, "Conteúdo completo: " + columnName, JDialog.ModalityType.MODELESS);
         dialog.setDefaultCloseOperation(WindowConstants.DISPOSE_ON_CLOSE);
 
         JTextArea area = new JTextArea();

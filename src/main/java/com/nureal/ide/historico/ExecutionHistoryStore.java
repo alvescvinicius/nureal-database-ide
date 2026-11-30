@@ -135,7 +135,7 @@ public class ExecutionHistoryStore {
             Files.createDirectories(parent);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - historico de execucoes (gerado automaticamente)\n");
+        sb.append("# Nureal Database IDE - histórico de execuções (gerado automaticamente)\n");
         sb.append("# SQL e resumo em Base64 para preservar quebras de linha.\n\n");
         for (Entry e : entries) {
             sb.append(HEADER).append('\n');

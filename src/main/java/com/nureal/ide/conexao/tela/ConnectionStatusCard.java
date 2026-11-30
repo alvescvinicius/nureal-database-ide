@@ -105,9 +105,15 @@ public final class ConnectionStatusCard extends JPanel {
 	private boolean hover;
 
 	private State state = State.DISCONNECTED;
-	private String lastName = "Sem conexao";
+	private String lastName = "Sem conexão";
 	private String lastUserAtHost;
 	private Environment lastEnvironment;
+	/**
+	 * Cor de identidade da conexao exibida (a mesma da bolinha da aba de
+	 * conexao e das abas de script — ver {@code MainWindow#colorForWorkspace}).
+	 * {@code null}: usa o verde generico de "conectado".
+	 */
+	private Color identityColor;
 
 	private List<ActiveConnection> activeConnections = List.of();
 	private String activeConnectionName;
@@ -226,17 +232,17 @@ public final class ConnectionStatusCard extends JPanel {
 		// SO-DE-ICONE (nao mais "Trocar" com texto) — pedido explicito do
 		// usuario: {@code [ ambiente nome | trocar (se 2+) ... ] }.
 		switchButton = Buttons.iconButton(IconType.SWAP, 15, () -> GridTheme.MUTED_TEXT);
-		switchButton.setToolTipText("Trocar entre as conexoes abertas");
+		switchButton.setToolTipText("Trocar entre as conexões abertas");
 		switchButton.addActionListener(e -> showSwitchMenu());
 
 		connectButton = Buttons.iconButton(IconType.CONNECTION, 15, () -> GridTheme.MUTED_TEXT);
-		connectButton.setToolTipText("Conectar em outra conexao salva...");
+		connectButton.setToolTipText("Conectar em outra conexão salva...");
 		connectButton.addActionListener(e -> onManageConnections.run());
 		editButton = Buttons.iconButton(IconType.EDIT, 15, () -> GridTheme.MUTED_TEXT);
-		editButton.setToolTipText("Editar esta conexao...");
+		editButton.setToolTipText("Editar esta conexão...");
 		editButton.addActionListener(e -> onEditConnection.accept(lastName));
 		newButton = Buttons.iconButton(IconType.NEW, 15, () -> GridTheme.BRAND_GREEN);
-		newButton.setToolTipText("Nova conexao...");
+		newButton.setToolTipText("Nova conexão...");
 		newButton.addActionListener(e -> onNewConnection.run());
 		for (JButton b : new JButton[] { switchButton, connectButton, editButton, newButton }) {
 			Dimension d = new Dimension(24, 24);
@@ -416,7 +422,7 @@ public final class ConnectionStatusCard extends JPanel {
 
 	public void showDisconnected() {
 		state = State.DISCONNECTED;
-		lastName = "Sem conexao";
+		lastName = "Sem conexão";
 		lastUserAtHost = null;
 		lastEnvironment = null;
 		render();
@@ -435,6 +441,12 @@ public final class ConnectionStatusCard extends JPanel {
 	 * dica. O esquema nao fica mais aqui: e o seletor ao lado de "Executar"
 	 * (ver {@code MainWindow#buildCoreActionsGroup}).
 	 */
+	/** Conectado, com a bolinha na cor de identidade da conexao (igual as abas dela). */
+	public void showConnected(String name, String userAtHost, Environment environment, Color identity) {
+		this.identityColor = identity;
+		showConnected(name, userAtHost, environment);
+	}
+
 	public void showConnected(String name, String userAtHost, Environment environment) {
 		state = State.CONNECTED;
 		lastName = name;
@@ -481,7 +493,10 @@ public final class ConnectionStatusCard extends JPanel {
 		Color color = switch (state) {
 		case DISCONNECTED -> GridTheme.COLOR_LOGIC_FALSE;
 		case CONNECTING -> GridTheme.HEADER_HIGHLIGHT_BORDER;
-		case CONNECTED -> GridTheme.COLOR_LOGIC_TRUE;
+		// Conectado: a cor da PROPRIA conexao, a mesma das abas dela — antes
+		// era um verde generico, e a mesma conexao aparecia com bolinhas de
+		// cores diferentes na pilula e nas abas.
+		case CONNECTED -> identityColor != null ? identityColor : GridTheme.COLOR_LOGIC_TRUE;
 		};
 		dotIcon.setIcon(Icons.get(IconType.STATUS_DOT, 8, color));
 
@@ -492,13 +507,13 @@ public final class ConnectionStatusCard extends JPanel {
 		// visível mesmo que a tela seja reduzida"). O nome tambem vira
 		// tooltip, pra conferir sem precisar abrir o dropdown.
 		String name = switch (state) {
-		case DISCONNECTED -> "Nenhuma conexao";
+		case DISCONNECTED -> "Nenhuma conexão";
 		case CONNECTING, CONNECTED -> lastName;
 		};
 		nameLabel.setText(name);
 
 		editButton.setVisible(state != State.DISCONNECTED);
-		connectButton.setToolTipText(state == State.DISCONNECTED ? "Conectar..." : "Conectar em outra conexao salva...");
+		connectButton.setToolTipText(state == State.DISCONNECTED ? "Conectar..." : "Conectar em outra conexão salva...");
 
 		boolean hasEnv = state != State.DISCONNECTED && lastEnvironment != null;
 		envBadge.setVisible(hasEnv);
@@ -508,7 +523,7 @@ public final class ConnectionStatusCard extends JPanel {
 
 		String tip;
 		if (state == State.DISCONNECTED) {
-			tip = "Conexoes salvas";
+			tip = "Conexões salvas";
 		} else {
 			StringBuilder sb = new StringBuilder("<html><b>").append(HtmlText.escape(lastName)).append("</b>");
 			if (hasEnv) {
@@ -517,7 +532,7 @@ public final class ConnectionStatusCard extends JPanel {
 			if (lastUserAtHost != null && !lastUserAtHost.isBlank()) {
 				sb.append("<br>").append(HtmlText.escape(lastUserAtHost));
 			}
-			tip = sb.append("<br><i>Clique para ver as conexoes salvas</i></html>").toString();
+			tip = sb.append("<br><i>Clique para ver as conexões salvas</i></html>").toString();
 		}
 		for (JComponent c : new JComponent[] { nameLabel, envBadge, dotIcon }) {
 			c.setToolTipText(tip);

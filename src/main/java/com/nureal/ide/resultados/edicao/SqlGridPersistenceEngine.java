@@ -98,7 +98,7 @@ final class SqlGridPersistenceEngine {
 			// COMMIT implicito do que ja rodou (spec do JDBC), o oposto de
 			// "tudo ou nada" que este metodo promete.
 			safeRollback(conn);
-			throw new SQLException("Falha inesperada ao salvar alteracoes da grade: " + ex.getMessage(), ex);
+			throw new SQLException("Falha inesperada ao salvar alterações da grade: " + ex.getMessage(), ex);
 		} finally {
 			try {
 				conn.setAutoCommit(prevAutoCommit);
@@ -195,7 +195,7 @@ final class SqlGridPersistenceEngine {
 		try {
 			conn.rollback();
 		} catch (SQLException ex) {
-			AppLogger.warning("Falha ao desfazer (rollback) alteracoes da grade", ex);
+			AppLogger.warning("Falha ao desfazer (rollback) alterações da grade", ex);
 		}
 	}
 
@@ -207,12 +207,12 @@ final class SqlGridPersistenceEngine {
 	 */
 	private static void requireSingleRow(int affected, String operacao) throws SQLException {
 		if (affected == 0) {
-			throw new SQLException("Nao foi possivel " + operacao + " a linha: ela nao existe mais no banco "
-					+ "(pode ter sido alterada ou excluida por outra sessao). Nenhuma alteracao foi salva.");
+			throw new SQLException("Não foi possível " + operacao + " a linha: ela não existe mais no banco "
+					+ "(pode ter sido alterada ou excluída por outra sessão). Nenhuma alteração foi salva.");
 		}
 		if (affected > 1) {
-			throw new SQLException("A operacao de " + operacao + " afetaria " + affected
-					+ " linhas em vez de 1 (chave primaria nao identifica a linha). Nenhuma alteracao foi salva.");
+			throw new SQLException("A operação de " + operacao + " afetaria " + affected
+					+ " linhas em vez de 1 (chave primaria não identifica a linha). Nenhuma alteração foi salva.");
 		}
 	}
 
@@ -308,7 +308,7 @@ final class SqlGridPersistenceEngine {
 				return keys.getObject(1);
 			}
 		} catch (SQLException ex) {
-			AppLogger.fine("Sem chave gerada para a linha inserida (normal se a PK nao for auto_increment)", ex);
+			AppLogger.fine("Sem chave gerada para a linha inserida (normal se a PK não for auto_increment)", ex);
 		}
 		return null;
 	}

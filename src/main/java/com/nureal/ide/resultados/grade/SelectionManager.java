@@ -417,7 +417,7 @@ public final class SelectionManager {
             return;
         }
         corner.setToolTipText(
-                "Clique: selecionar tudo (clique de novo p/ desselecionar)  ·  Duplo-clique: alternar largura de todas as colunas (ajustar ao conteudo -> minimo -> padrao)");
+                "Clique: selecionar tudo (clique de novo p/ desselecionar)  ·  Duplo-clique: alternar largura de todas as colunas (ajustar ao conteúdo -> mínimo -> padrão)");
         corner.addMouseListener(new MouseAdapter() {
             @Override
             public void mouseClicked(MouseEvent e) {

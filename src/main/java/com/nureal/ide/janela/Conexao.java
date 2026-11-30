@@ -79,6 +79,12 @@ public final class Conexao {
 	JTabbedPane ownEditorTabs;
 	/** A aba "+" (nova query) desta conexao — ver {@link #ownEditorTabs}. */
 	Component ownPlusTab;
+	/**
+	 * Scripts fechados nesta conexao (mais recente primeiro), para "Reabrir
+	 * aba fechada" (Ctrl+Shift+T) — so nesta sessao, no maximo
+	 * {@code MainWindow.MAX_CLOSED_TABS}.
+	 */
+	final java.util.Deque<SessionStore.Tab> closedTabs = new java.util.ArrayDeque<>();
 	/** Painel de nivel superior desta conexao dentro da tira de abas de conexao (ver {@code MainWindow#connectionTabs}). */
 	JComponent ownPanel;
 

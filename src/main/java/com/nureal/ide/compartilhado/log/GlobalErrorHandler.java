@@ -50,7 +50,7 @@ public final class GlobalErrorHandler {
         }
         String where = (thread != null) ? thread.getName() : "?";
         try {
-            AppLogger.severe("Erro nao tratado (thread " + where + ")", error);
+            AppLogger.severe("Erro não tratado (thread " + where + ")", error);
         } catch (Throwable ignored) {
             // nem o log pode derrubar o tratador
         }
@@ -86,7 +86,7 @@ public final class GlobalErrorHandler {
     /** Texto curto para o usuario; {@code null} quando nao vale avisar. */
     static String userMessage(Throwable error) {
         if (error instanceof OutOfMemoryError) {
-            return " Memoria insuficiente: feche abas de resultado grandes ou carregue menos linhas por vez.";
+            return " Memória insuficiente: feche abas de resultado grandes ou carregue menos linhas por vez.";
         }
         String detail = error.getMessage();
         if (detail == null || detail.isBlank()) {
@@ -94,7 +94,7 @@ public final class GlobalErrorHandler {
         } else if (detail.length() > 140) {
             detail = detail.substring(0, 137) + "...";
         }
-        return " Um erro inesperado foi contornado (" + detail + "). A acao pode nao ter sido concluida;"
+        return " Um erro inesperado foi contornado (" + detail + "). A ação pode não ter sido concluída;"
                 + " detalhes em ~/.nureal-ide/nureal-ide.log";
     }
 }

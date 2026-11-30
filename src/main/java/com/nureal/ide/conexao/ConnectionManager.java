@@ -9,6 +9,7 @@ import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.List;
 
+import com.nureal.ide.compartilhado.concorrencia.AppExecutors;
 import com.nureal.ide.compartilhado.log.AppLogger;
 
 /**
@@ -22,6 +23,20 @@ import com.nureal.ide.compartilhado.log.AppLogger;
  * terminais da MESMA aba de conexao rodarem SQL ao mesmo tempo sem esperar
  * um pelo outro, coisa impossivel com uma unica {@link Connection}
  * compartilhada (JDBC nao e seguro para uso concorrente na mesma conexao).
+ *
+ * <p><b>Travas.</b> {@link #isConnected()}, {@link #profile()} e
+ * {@link #borrowConnection()} so leem campos {@code volatile} — nunca
+ * esperam trava nenhuma, porque sao chamados da EDT a cada troca de aba
+ * (indicadores, botao Executar, barra de contexto) para TODAS as conexoes
+ * abertas. Antes eram {@code synchronized} no mesmo monitor de
+ * {@link #getConnection()}, que segura a trava durante idas ao servidor
+ * ({@code isValid} de ate {@link #VALIDATION_TIMEOUT_SECONDS}s, troca de
+ * esquema, espera do pool de ate {@link #CONNECTION_TIMEOUT_MS}) e de
+ * {@link #open}: com uma consulta de metadados ocupando a conexao principal,
+ * trocar de aba congelava a janela ate ela terminar. A validacao da conexao
+ * principal agora usa uma trava propria ({@link #primaryLock}), e
+ * {@link #close()} so desliga os campos na hora — o pool em si fecha em
+ * segundo plano (o HikariCP pode esperar ate 10 s por conexoes em uso).
  */
 public class ConnectionManager implements ConexaoAtivaPort {
 
@@ -37,14 +52,16 @@ public class ConnectionManager implements ConexaoAtivaPort {
     public static final int VALIDATION_TIMEOUT_SECONDS = ConnectionRetry.VALIDATION_TIMEOUT_SECONDS;
 
     private final DatabaseDialect dialect;
-    private HikariDataSource dataSource;
-    private Connection primaryConnection;
+    /** Serializa o uso/validacao da conexao principal SEM segurar o monitor de {@code this} — ver javadoc da classe. */
+    private final Object primaryLock = new Object();
+    private volatile HikariDataSource dataSource;
+    private volatile Connection primaryConnection;
     /** Ultima vez que {@link #primaryConnection} foi usada ou testada — ver {@link #getConnection()}. */
-    private long primaryLastCheck;
+    private volatile long primaryLastCheck;
     /** Esquema escolhido na interface (ver {@link #setDefaultSchema}) e o ja aplicado na conexao principal. */
-    private String defaultSchema;
-    private String primaryAppliedSchema;
-    private ConnectionProfile profile;
+    private volatile String defaultSchema;
+    private volatile String primaryAppliedSchema;
+    private volatile ConnectionProfile profile;
 
     public ConnectionManager(DatabaseDialect dialect) {
         this.dialect = dialect;
@@ -81,12 +98,20 @@ public class ConnectionManager implements ConexaoAtivaPort {
         if (!init.isEmpty()) {
             config.setConnectionInitSql(String.join("; ", init));
         }
+        HikariDataSource ds = null;
         try {
-            this.dataSource = new HikariDataSource(config);
-            this.primaryConnection = dataSource.getConnection();
+            ds = new HikariDataSource(config);
+            Connection primary = ds.getConnection();
+            this.primaryAppliedSchema = null;
             this.primaryLastCheck = System.currentTimeMillis();
+            // Publica a conexao ANTES do pool: quem le isConnected() sem trava
+            // nunca ve "pool aberto mas sem conexao principal".
+            this.primaryConnection = primary;
+            this.dataSource = ds;
         } catch (RuntimeException | SQLException ex) {
-            close();
+            if (ds != null) {
+                ds.close(); // falhou ao abrir: fecha ja (nada em uso ainda)
+            }
             throw (ex instanceof SQLException se) ? se : new SQLException(ex.getMessage(), ex);
         }
     }
@@ -97,29 +122,44 @@ public class ConnectionManager implements ConexaoAtivaPort {
      * {@link #REVALIDATE_AFTER_IDLE_MS}, e testada antes de ser devolvida e,
      * se tiver caido (firewall/VPN derrubou em silencio), e trocada por uma
      * nova do pool — o chamador nunca recebe uma conexao morta. Pode fazer
-     * uma ida ao servidor: chamar so fora da EDT. Na EDT, use
-     * {@link #peekConnection()}.
+     * uma ida ao servidor: chamar so fora da EDT. Na EDT, para saber se ha
+     * conexao, use {@link #isConnected()} (nunca bloqueia).
      */
     @Override
-    public synchronized Connection getConnection() {
-        if (primaryConnection == null || dataSource == null) {
-            return primaryConnection;
-        }
-        long now = System.currentTimeMillis();
-        if (now - primaryLastCheck >= REVALIDATE_AFTER_IDLE_MS && !isAlive(primaryConnection)) {
-            discardConnection(primaryConnection);
-            try {
-                primaryConnection = dataSource.getConnection();
-                primaryAppliedSchema = null; // conexao nova: reaplica o esquema abaixo
-            } catch (SQLException ex) {
-                // Sem rede agora: devolve a conexao antiga; o erro aparece na
-                // operacao de quem chamou, como antes.
-                AppLogger.fine("Nao foi possivel renovar a conexao principal: " + ex.getMessage(), ex);
+    public Connection getConnection() {
+        synchronized (primaryLock) {
+            HikariDataSource ds = dataSource;
+            Connection current = primaryConnection;
+            if (current == null || ds == null) {
+                return current;
             }
+            long now = System.currentTimeMillis();
+            if (now - primaryLastCheck >= REVALIDATE_AFTER_IDLE_MS && !isAlive(current)) {
+                discardConnection(current);
+                try {
+                    Connection fresh = ds.getConnection();
+                    synchronized (this) {
+                        if (dataSource == ds && primaryConnection == current) {
+                            primaryConnection = fresh;
+                            primaryAppliedSchema = null; // conexao nova: reaplica o esquema abaixo
+                            current = fresh;
+                        } else {
+                            // Desconectou/reabriu enquanto validava: a conexao nova
+                            // nao pertence mais a ninguem — devolve ao pool antigo.
+                            ConnectionRetry.closeQuietly(fresh);
+                            return primaryConnection;
+                        }
+                    }
+                } catch (SQLException ex) {
+                    // Sem rede agora: devolve a conexao antiga; o erro aparece na
+                    // operacao de quem chamou, como antes.
+                    AppLogger.fine("Não foi possível renovar a conexão principal: " + ex.getMessage(), ex);
+                }
+            }
+            primaryLastCheck = now;
+            applyDefaultSchemaTo(current);
+            return current;
         }
-        primaryLastCheck = now;
-        applyDefaultSchemaToPrimary();
-        return primaryConnection;
     }
 
     /**
@@ -136,27 +176,29 @@ public class ConnectionManager implements ConexaoAtivaPort {
             try {
                 dataSource.setPassword(newPassword);
             } catch (RuntimeException ex) {
-                AppLogger.warning("Nao foi possivel atualizar a senha do pool; reconecte para usar a nova", ex);
+                AppLogger.warning("Não foi possível atualizar a senha do pool; reconecte para usar a nova", ex);
             }
         }
     }
 
     @Override
-    public synchronized void setDefaultSchema(String schema) {
+    public void setDefaultSchema(String schema) {
         this.defaultSchema = (schema == null || schema.isBlank()) ? null : schema;
     }
 
-    private void applyDefaultSchemaToPrimary() {
-        if (defaultSchema == null || primaryConnection == null || defaultSchema.equals(primaryAppliedSchema)) {
+    /** Chamado so com {@link #primaryLock} seguro (ver {@link #getConnection()}). */
+    private void applyDefaultSchemaTo(Connection primary) {
+        String schema = defaultSchema;
+        if (schema == null || primary == null || schema.equals(primaryAppliedSchema)) {
             return;
         }
         try {
-            dialect.applyDefaultSchema(primaryConnection, defaultSchema);
-            primaryAppliedSchema = defaultSchema;
+            dialect.applyDefaultSchema(primary, schema);
+            primaryAppliedSchema = schema;
         } catch (SQLException | RuntimeException ex) {
             // Esquema sumiu/sem permissao: segue sem padrao; o erro real
             // aparece na consulta de quem chamou, como antes.
-            AppLogger.fine("Nao foi possivel aplicar o esquema " + defaultSchema + " na conexao principal", ex);
+            AppLogger.fine("Não foi possível aplicar o esquema " + schema + " na conexão principal", ex);
         }
     }
 
@@ -173,15 +215,12 @@ public class ConnectionManager implements ConexaoAtivaPort {
      */
     @Override
     public Connection borrowConnection() throws SQLException {
-        HikariDataSource ds;
-        synchronized (this) {
-            ds = dataSource;
-        }
+        HikariDataSource ds = dataSource;
         if (ds == null) {
-            throw new SQLException("Nenhuma conexao aberta para emprestar.");
+            throw new SQLException("Nenhuma conexão aberta para emprestar.");
         }
-        // Fora do synchronized: esperar o pool (ate CONNECTION_TIMEOUT_MS) nao
-        // pode travar quem so quer ler isConnected()/peekConnection() na EDT.
+        // Sem trava: esperar o pool (ate CONNECTION_TIMEOUT_MS) nao pode
+        // travar quem so quer ler isConnected() na EDT.
         // A configuracao de sessao ja vem aplicada pelo pool (connectionInitSql).
         return ds.getConnection();
     }
@@ -197,10 +236,7 @@ public class ConnectionManager implements ConexaoAtivaPort {
         if (connection == null) {
             return;
         }
-        HikariDataSource ds;
-        synchronized (this) {
-            ds = dataSource;
-        }
+        HikariDataSource ds = dataSource;
         if (ds != null && !ds.isClosed()) {
             try {
                 ds.evictConnection(connection);
@@ -212,10 +248,19 @@ public class ConnectionManager implements ConexaoAtivaPort {
         ConexaoAtivaPort.super.discardConnection(connection);
     }
 
+    /**
+     * Sem trava (ver javadoc da classe): chamado da EDT varias vezes a cada
+     * troca de aba. {@code isClosed()} do proxy do HikariCP so le um campo
+     * local — nunca vai ao servidor.
+     */
     @Override
-    public synchronized boolean isConnected() {
+    public boolean isConnected() {
+        Connection c = primaryConnection;
+        if (c == null || dataSource == null) {
+            return false;
+        }
         try {
-            return primaryConnection != null && !primaryConnection.isClosed();
+            return !c.isClosed();
         } catch (SQLException e) {
             return false;
         }
@@ -231,20 +276,34 @@ public class ConnectionManager implements ConexaoAtivaPort {
         return profile;
     }
 
+    /**
+     * Desliga esta conexao NA HORA ({@link #isConnected()} passa a devolver
+     * {@code false} imediatamente) e fecha a conexao principal e o pool em
+     * segundo plano: o HikariCP espera ate 10 s por conexoes ainda em uso
+     * (terminal executando, pagina sendo lida) antes de aborta-las — feito
+     * na EDT, desconectar ou fechar a aba de uma conexao com consulta rodando
+     * congelava a janela por esse tempo.
+     */
     @Override
     public synchronized void close() {
-        if (primaryConnection != null) {
-            try {
-                primaryConnection.close();
-            } catch (SQLException ignored) {
-                // nada a fazer ao fechar
+        Connection primary = primaryConnection;
+        HikariDataSource ds = dataSource;
+        primaryConnection = null;
+        dataSource = null;
+        primaryAppliedSchema = null;
+        if (primary == null && ds == null) {
+            return;
+        }
+        AppExecutors.QUERIES.execute(() -> {
+            ConnectionRetry.closeQuietly(primary);
+            if (ds != null) {
+                try {
+                    ds.close();
+                } catch (RuntimeException ex) {
+                    AppLogger.fine("Falha ao fechar o pool de conexões: " + ex.getMessage(), ex);
+                }
             }
-            primaryConnection = null;
-        }
-        if (dataSource != null) {
-            dataSource.close();
-            dataSource = null;
-        }
+        });
     }
 
     /**

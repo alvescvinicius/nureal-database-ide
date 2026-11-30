@@ -49,7 +49,7 @@ public final class ProcessListDialog {
         new Session(parent, dialect, queryRunner, runner).show();
     }
 
-    private static final String[] COLUMNS = { "ID", "Usuario", "Host", "Banco", "Comando", "Tempo (s)", "Estado", "Info (SQL em execucao)" };
+    private static final String[] COLUMNS = { "ID", "Usuário", "Host", "Banco", "Comando", "Tempo (s)", "Estado", "Info (SQL em execução)" };
 
     private static final class Session {
         private final Window owner;
@@ -116,7 +116,7 @@ public final class ProcessListDialog {
 
         private JComponent buildToolbar() {
             JButton refreshBtn = new JButton("Atualizar agora");
-            JButton killBtn = new JButton("Encerrar sessao selecionada (KILL)");
+            JButton killBtn = new JButton("Encerrar sessão selecionada (KILL)");
             Buttons.styleSecondary(refreshBtn);
             Buttons.styleSecondary(killBtn);
             refreshBtn.addActionListener(a -> refresh());
@@ -134,7 +134,7 @@ public final class ProcessListDialog {
                 }
             });
 
-            JLabel note = new JLabel("  \"Comando\"=Sleep e conexao ociosa, normal; \"Info\" mostra o SQL em execucao agora, quando houver.");
+            JLabel note = new JLabel("  \"Comando\"=Sleep e conexão ociosa, normal; \"Info\" mostra o SQL em execução agora, quando houver.");
             Typography.tertiary(note);
 
             JComponent bar = new javax.swing.JPanel(new FlowLayout(FlowLayout.LEFT, 6, 6));
@@ -163,7 +163,7 @@ public final class ProcessListDialog {
                     return;
                 }
                 JOptionPane.showMessageDialog(dialog,
-                        "Falha ao listar sessoes (a conexao pode nao ter privilegio PROCESS):\n" + ex.getMessage(),
+                        "Falha ao listar sessoes (a conexão pode não ter privilégio PROCESS):\n" + ex.getMessage(),
                         "Sessoes ativas", JOptionPane.ERROR_MESSAGE);
             });
         }
@@ -171,7 +171,7 @@ public final class ProcessListDialog {
         private void onKill() {
             int viewRow = table.getSelectedRow();
             if (viewRow < 0) {
-                JOptionPane.showMessageDialog(dialog, "Selecione uma sessao na lista.", "Sessoes ativas",
+                JOptionPane.showMessageDialog(dialog, "Selecione uma sessão na lista.", "Sessoes ativas",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -184,17 +184,17 @@ public final class ProcessListDialog {
                 return;
             }
             int confirm = JOptionPane.showConfirmDialog(dialog,
-                    "Encerrar a sessao " + id + "? Qualquer instrucao em andamento nela sera interrompida (rollback).",
+                    "Encerrar a sessão " + id + "? Qualquer instrução em andamento nela será interrompida (rollback).",
                     "Sessoes ativas", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (confirm != JOptionPane.YES_OPTION) {
                 return;
             }
             String sql = dialect.killStatement(id);
             runner.run(List.of(sql), () -> {
-                JOptionPane.showMessageDialog(dialog, "Sessao " + id + " encerrada.", "Sessoes ativas",
+                JOptionPane.showMessageDialog(dialog, "Sessão " + id + " encerrada.", "Sessoes ativas",
                         JOptionPane.INFORMATION_MESSAGE);
                 refresh();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao encerrar a sessao:\n" + ex.getMessage(),
+            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao encerrar a sessão:\n" + ex.getMessage(),
                     "Sessoes ativas", JOptionPane.ERROR_MESSAGE));
         }
     }

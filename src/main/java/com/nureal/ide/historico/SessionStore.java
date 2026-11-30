@@ -170,7 +170,7 @@ public class SessionStore {
         }
 
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - sessao do editor por conexao\n");
+        sb.append("# Nureal Database IDE - sessão do editor por conexão\n");
         sb.append("# O SQL esta em Base64 para preservar quebras de linha.\n\n");
 
         for (Map.Entry<String, Session> e : sessions.entrySet()) {

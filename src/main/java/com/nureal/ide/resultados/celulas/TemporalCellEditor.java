@@ -138,7 +138,7 @@ final class TemporalCellEditor extends AbstractCellEditor implements TableCellEd
             // campo de nome duplicado, e reativo ao tema sozinho (o antigo
             // Color.RED fixo nao acompanhava claro/escuro).
             field.putClientProperty("JComponent.outline", "error");
-            field.setToolTipText("Data invalida — use " + expectedFormatHint(targetClass) + " (ou Esc para cancelar)");
+            field.setToolTipText("Data inválida — use " + expectedFormatHint(targetClass) + " (ou Esc para cancelar)");
             return false;
         }
         parsedValue = value;

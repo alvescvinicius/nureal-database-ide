@@ -1,5 +1,6 @@
 package com.nureal.ide.editor;
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
+import com.nureal.ide.compartilhado.designsystem.Density;
 import com.nureal.ide.compartilhado.designsystem.IconType;
 import com.nureal.ide.compartilhado.designsystem.IconTheme;
 import com.nureal.ide.compartilhado.designsystem.Icons;
@@ -112,6 +113,8 @@ public class SqlEditorPane extends JPanel {
     // criadas.
     private RTextScrollPane scrollPane;
     private JComponent breadcrumbBar;
+    /** Botoes de acao rapida da barra do editor — ver {@link #applyDensity}. */
+    private final java.util.List<JButton> quickActionButtons = new java.util.ArrayList<>();
 
     /**
      * Desfazer/refazer deste editor — ver {@link EditorUndoManager}. Ligado
@@ -687,7 +690,9 @@ public class SqlEditorPane extends JPanel {
         // o tempo todo, precisa ser o mais discreto de todos.
         textArea.setCurrentLineHighlightColor(ThemeManager.currentLine());
         textArea.setSelectionColor(ThemeManager.editorSelection());
-        textArea.setMarkAllHighlightColor(dark ? new Color(0x62, 0x3E, 0x00, 160) : new Color(0xFF, 0xE1, 0x64, 160));
+        // Ocorrencias da palavra sob o cursor: ambar TRANSLUCIDO (antes um
+        // bloco solido amarelo/laranja que competia com o cursor e com a selecao).
+        textArea.setMarkAllHighlightColor(dark ? new Color(0xE3, 0xB3, 0x41, 46) : new Color(0xF2, 0xC0, 0x2E, 70));
     }
 
     /** Troca so a cor de um tipo de token, preservando fonte/negrito/italico que o tema ja definiu. */
@@ -1125,12 +1130,30 @@ public class SqlEditorPane extends JPanel {
         breadcrumbLabel.setForeground(breadcrumbForeground());
         breadcrumbLabel.setFont(breadcrumbLabel.getFont().deriveFont(Font.PLAIN, 11f));
         JPanel bar = new JPanel(new BorderLayout());
-        bar.setBorder(BorderFactory.createEmptyBorder(3, 8, 3, 8));
         bar.setBackground(ThemeManager.chromeBackground());
         bar.add(breadcrumbLabel, BorderLayout.WEST);
         bar.add(buildQuickActionRow(onRun, onToggleExpand, onMoreOptions), BorderLayout.EAST);
         this.breadcrumbBar = bar;
+        applyDensity();
         return bar;
+    }
+
+    /**
+     * Respiro da barra de contexto do editor (breadcrumb + acoes rapidas)
+     * conforme a densidade (ver {@link Density}): no modo compacto ela fica
+     * colada no tamanho dos icones — e uma faixa inteira de altura em cima
+     * de CADA editor. Chamado na montagem e ao alternar o modo compacto.
+     */
+    public void applyDensity() {
+        if (breadcrumbBar != null) {
+            breadcrumbBar.setBorder(Density.isCompact() ? BorderFactory.createEmptyBorder(0, 6, 0, 6)
+                    : BorderFactory.createEmptyBorder(3, 8, 3, 8));
+        }
+        int m = Density.pick(4, 2);
+        for (JButton b : quickActionButtons) {
+            b.setMargin(new java.awt.Insets(m, m, m, m));
+        }
+        revalidate();
     }
 
     /**
@@ -1163,7 +1186,7 @@ public class SqlEditorPane extends JPanel {
         if (onMoreOptions != null) {
             JButton moreButton = new JButton();
             Buttons.bindThemedIcon(moreButton, IconType.MORE, 13, () -> GridTheme.MUTED_TEXT);
-            moreButton.setToolTipText("Mais opcoes desta aba");
+            moreButton.setToolTipText("Mais opções desta aba");
             moreButton.addActionListener(e -> onMoreOptions.accept(moreButton));
             row.add(moreButton);
         }
@@ -1171,6 +1194,7 @@ public class SqlEditorPane extends JPanel {
         for (java.awt.Component c : row.getComponents()) {
             if (c instanceof JButton btn) {
                 Buttons.styleIconButton(btn);
+                quickActionButtons.add(btn);
             }
         }
         return row;
@@ -1398,7 +1422,7 @@ public class SqlEditorPane extends JPanel {
     private static String prettyKind(String kind) {
         return switch (kind) {
             case "TABLE" -> "Tabela";
-            case "VIEW" -> "Visualizacao";
+            case "VIEW" -> "Visualização";
             case "PROCEDURE" -> "Procedure";
             case "FUNCTION" -> "Function";
             case "TRIGGER" -> "Trigger";
@@ -1569,7 +1593,7 @@ public class SqlEditorPane extends JPanel {
         // pra ligar — ver #configureSearch.
         matchCaseBtn = new JCheckBox("Diferenciar maiusculas/minusculas");
         wholeWordBtn = new JCheckBox("Palavra inteira");
-        regexBtn = new JCheckBox("Expressao regular");
+        regexBtn = new JCheckBox("Expressão regular");
         for (JCheckBox cb : new JCheckBox[] { matchCaseBtn, wholeWordBtn, regexBtn }) {
             cb.setOpaque(false);
         }
@@ -1585,11 +1609,11 @@ public class SqlEditorPane extends JPanel {
         prev.addActionListener(e -> findPrevious());
         JButton next = new JButton();
         Buttons.bindThemedIcon(next, IconType.CHEVRON_RIGHT, 12, () -> GridTheme.MUTED_TEXT);
-        next.setToolTipText("Proximo (Enter)");
+        next.setToolTipText("Próximo (Enter)");
         next.addActionListener(e -> findNext());
         JButton findHistoryBtn = new JButton();
         Buttons.bindThemedIcon(findHistoryBtn, IconType.HISTORY, 12, () -> GridTheme.MUTED_TEXT);
-        findHistoryBtn.setToolTipText("Historico de busca");
+        findHistoryBtn.setToolTipText("Histórico de busca");
         findHistoryBtn.addActionListener(e -> showHistoryMenu(findHistoryBtn, findField, FIND_HISTORY, this::findNext));
         JButton replaceOne = new JButton("Substituir");
         replaceOne.addActionListener(e -> replaceOne());
@@ -1597,7 +1621,7 @@ public class SqlEditorPane extends JPanel {
         replaceAll.addActionListener(e -> replaceAll());
         JButton replaceHistoryBtn = new JButton();
         Buttons.bindThemedIcon(replaceHistoryBtn, IconType.HISTORY, 12, () -> GridTheme.MUTED_TEXT);
-        replaceHistoryBtn.setToolTipText("Historico de substituicao");
+        replaceHistoryBtn.setToolTipText("Histórico de substituição");
         replaceHistoryBtn.addActionListener(e -> showHistoryMenu(replaceHistoryBtn, replaceField, REPLACE_HISTORY, null));
         JButton close = new JButton();
         Buttons.bindThemedIcon(close, IconType.CLOSE, 12, () -> GridTheme.MUTED_TEXT);
@@ -1721,9 +1745,9 @@ public class SqlEditorPane extends JPanel {
         }
         PreviewResult preview = computeReplacementPreview(findText, replaceField.getText());
         if (preview == null) {
-            previewArea.setText("Expressao regular invalida.");
+            previewArea.setText("Expressão regular inválida.");
         } else if (preview.entries.isEmpty()) {
-            previewArea.setText("Nenhuma ocorrencia encontrada.");
+            previewArea.setText("Nenhuma ocorrência encontrada.");
         } else {
             StringBuilder sb = new StringBuilder();
             for (PreviewEntry entry : preview.entries) {
@@ -1983,7 +2007,7 @@ public class SqlEditorPane extends JPanel {
     private void showHistoryMenu(JComponent anchor, JTextField field, List<String> history, Runnable onPick) {
         JPopupMenu menu = new JPopupMenu();
         if (history.isEmpty()) {
-            JMenuItem empty = new JMenuItem("Sem historico nesta sessao");
+            JMenuItem empty = new JMenuItem("Sem histórico nesta sessão");
             empty.setEnabled(false);
             menu.add(empty);
         } else {
@@ -2358,7 +2382,7 @@ public class SqlEditorPane extends JPanel {
         // Reaproveita currentSql() (usa a selecao quando ha uma) selecionando
         // a instrucao primeiro e so entao chamando onRun — mesmo caminho do
         // botao "Executar"/Ctrl+Enter, sem duplicar a logica de execucao.
-        JMenuItem runStatement = new JMenuItem("Executar esta instrucao");
+        JMenuItem runStatement = new JMenuItem("Executar esta instrução");
         runStatement.addActionListener(e -> runStatementUnderCaret());
         menu.add(runStatement);
 

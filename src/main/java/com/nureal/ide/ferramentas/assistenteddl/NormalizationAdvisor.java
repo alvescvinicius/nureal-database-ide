@@ -75,7 +75,7 @@ public final class NormalizationAdvisor {
         if (!tableName.equals(tableName.toLowerCase(Locale.ROOT)) || tableName.contains(" ")) {
             out.add("Nome de tabela \"" + tableName + "\": prefira snake_case totalmente minusculo "
                     + "(ex.: \"" + tableName.trim().toLowerCase(Locale.ROOT).replace(' ', '_')
-                    + "\") para manter o padrao do resto do banco e evitar precisar de aspas/crases nas queries.");
+                    + "\") para manter o padrão do resto do banco e evitar precisar de aspas/crases nas queries.");
         }
     }
 
@@ -84,7 +84,7 @@ public final class NormalizationAdvisor {
         if (!hasPk) {
             out.add("Nenhuma PRIMARY KEY definida: toda tabela deveria ter uma chave primaria "
                     + "(o mais simples costuma ser um \"id\" INT/BIGINT AUTO_INCREMENT) para permitir "
-                    + "referencias (FK), replicacao e evitar linhas duplicadas.");
+                    + "referências (FK), replicação e evitar linhas duplicadas.");
         }
     }
 
@@ -94,7 +94,7 @@ public final class NormalizationAdvisor {
             String type = low(c.sqlType());
             if (containsHint(name, MONEY_HINTS) && (type.equals("float") || type.equals("double"))) {
                 out.add("Coluna \"" + c.name() + "\" parece guardar dinheiro mas usa " + c.sqlType().toUpperCase(Locale.ROOT)
-                        + ": prefira DECIMAL(10,2) (ou precisao equivalente) — FLOAT/DOUBLE podem arredondar "
+                        + ": prefira DECIMAL(10,2) (ou precisão equivalente) — FLOAT/DOUBLE podem arredondar "
                         + "valores monetarios de forma imprevisivel.");
             }
             boolean looksBoolean = BOOLEAN_HINTS_EXACT.contains(name)
@@ -124,9 +124,9 @@ public final class NormalizationAdvisor {
                 continue;
             }
             if (containsHint(name, NATURAL_KEY_HINTS)) {
-                out.add("Coluna \"" + c.name() + "\" parece uma chave natural (deveria ser unica na tabela) "
-                        + "mas nao tem indice UNIQUE: considere adicionar um indice unico para essa coluna, "
-                        + "alem da PRIMARY KEY tecnica.");
+                out.add("Coluna \"" + c.name() + "\" parece uma chave natural (deveria ser única na tabela) "
+                        + "mas não tem índice UNIQUE: considere adicionar um índice único para essa coluna, "
+                        + "além da PRIMARY KEY tecnica.");
             }
         }
     }
@@ -147,7 +147,7 @@ public final class NormalizationAdvisor {
         }
         for (Map.Entry<String, List<String>> e : byPrefix.entrySet()) {
             if (e.getValue().size() >= 2) {
-                out.add("Colunas " + e.getValue() + " parecem um grupo repetitivo (mesmo dado, varias vezes "
+                out.add("Colunas " + e.getValue() + " parecem um grupo repetitivo (mesmo dado, várias vezes "
                         + "na mesma linha): para respeitar a 1a Forma Normal, considere extrair para uma "
                         + "tabela filha relacionada por chave estrangeira (1 linha por valor, em vez de 1 "
                         + "coluna por valor).");
@@ -178,8 +178,8 @@ public final class NormalizationAdvisor {
                     continue;
                 }
                 if (name.startsWith(entityPrefix + "_")) {
-                    out.add("Coluna \"" + c.name() + "\" parece depender so de \"" + pkCol + "\" (parte da "
-                            + "chave primaria composta), nao da chave inteira: possivel dependencia parcial "
+                    out.add("Coluna \"" + c.name() + "\" parece depender só de \"" + pkCol + "\" (parte da "
+                            + "chave primaria composta), não da chave inteira: possível dependência parcial "
                             + "(2a Forma Normal) — considere mover para a tabela \"" + entityPrefix
                             + "\" referenciada por essa FK.");
                 }
@@ -214,8 +214,8 @@ public final class NormalizationAdvisor {
             for (String prefix : fkPrefixes) {
                 if (name.startsWith(prefix + "_") && !name.equals(prefix + "_id")) {
                     out.add("Colunas \"" + prefix + "_id\" e \"" + c.name() + "\" juntas sugerem dado "
-                            + "duplicado da tabela referenciada por \"" + prefix + "_id\": possivel "
-                            + "dependencia transitiva (3a Forma Normal) — considere obter \"" + c.name()
+                            + "duplicado da tabela referenciada por \"" + prefix + "_id\": possível "
+                            + "dependência transitiva (3a Forma Normal) — considere obter \"" + c.name()
                             + "\" via JOIN em vez de guardar aqui (evita ficar desatualizado se o original mudar).");
                 }
             }
@@ -232,8 +232,8 @@ public final class NormalizationAdvisor {
                     !idx.columns().isEmpty() && low(idx.columns().get(0)).equals(low(fk.columns().get(0))));
             if (!covered) {
                 out.add("Chave estrangeira em " + fk.columns() + " (-> " + fk.referencedTable()
-                        + "): o MySQL/InnoDB costuma criar um indice automatico para ela, mas vale conferir "
-                        + "(ou adicionar um indice explicito na aba Indices) para garantir joins rapidos.");
+                        + "): o MySQL/InnoDB costuma criar um índice automático para ela, mas vale conferir "
+                        + "(ou adicionar um índice explicito na aba Índices) para garantir joins rapidos.");
             }
         }
     }

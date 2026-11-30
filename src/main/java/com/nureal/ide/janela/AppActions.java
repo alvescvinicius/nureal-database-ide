@@ -45,7 +45,7 @@ final class AppActions {
             this.category = category;
             this.accelerator = (keyStroke == null) ? null : KeyStroke.getKeyStroke(keyStroke);
             if (keyStroke != null && accelerator == null) {
-                throw new IllegalArgumentException("Atalho invalido: " + keyStroke);
+                throw new IllegalArgumentException("Atalho inválido: " + keyStroke);
             }
             this.global = global;
             this.enabledWhen = (enabledWhen != null) ? enabledWhen : () -> true;
@@ -107,7 +107,7 @@ final class AppActions {
     AppAction register(String id, String name, String category, String keyStroke, boolean global,
             BooleanSupplier enabledWhen, Runnable run) {
         if (actions.containsKey(id)) {
-            throw new IllegalArgumentException("Acao duplicada: " + id);
+            throw new IllegalArgumentException("Ação duplicada: " + id);
         }
         AppAction a = new AppAction(id, name, category, keyStroke, global, enabledWhen, run);
         for (AppAction other : actions.values()) {
@@ -123,7 +123,7 @@ final class AppActions {
     AppAction get(String id) {
         AppAction a = actions.get(id);
         if (a == null) {
-            throw new IllegalArgumentException("Acao desconhecida: " + id);
+            throw new IllegalArgumentException("Ação desconhecida: " + id);
         }
         return a;
     }

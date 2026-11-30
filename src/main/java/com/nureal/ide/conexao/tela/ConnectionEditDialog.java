@@ -99,7 +99,7 @@ public final class ConnectionEditDialog {
         ConnectionProfile base = (existing != null) ? existing : ConnectionProfile.mysqlDefault();
         Window owner = (DialogUtil.owner(parent) instanceof Window w) ? w : null;
         String title = (titleOverride != null) ? titleOverride
-                : (existing == null) ? "Nova conexao" : "Editar conexao";
+                : (existing == null) ? "Nova conexão" : "Editar conexão";
 
         DialogShell shell = DialogShell.create(owner, title, JDialog.ModalityType.APPLICATION_MODAL);
         JDialog dialog = shell.dialog();
@@ -289,7 +289,7 @@ public final class ConnectionEditDialog {
             host.putClientProperty("JComponent.outline", "error");
             host.requestFocusInWindow();
             JOptionPane.showMessageDialog(dialog, "Informe o host do servidor.",
-                    "Campo obrigatorio", JOptionPane.WARNING_MESSAGE);
+                    "Campo obrigatório", JOptionPane.WARNING_MESSAGE);
             return null;
         }
 
@@ -298,8 +298,8 @@ public final class ConnectionEditDialog {
             port.putClientProperty("JComponent.outline", "error");
             port.requestFocusInWindow();
             JOptionPane.showMessageDialog(dialog,
-                    "Porta invalida — use um numero entre 1 e 65535 (ou deixe em branco para usar 3306).",
-                    "Porta invalida", JOptionPane.WARNING_MESSAGE);
+                    "Porta inválida — use um número entre 1 e 65535 (ou deixe em branco para usar 3306).",
+                    "Porta inválida", JOptionPane.WARNING_MESSAGE);
             return null;
         }
 
@@ -310,7 +310,7 @@ public final class ConnectionEditDialog {
 
         if (nameTaken != null && nameTaken.test(connName)) {
             JOptionPane.showMessageDialog(dialog,
-                    "Ja existe uma conexao chamada \"" + connName + "\".\nEscolha outro nome.",
+                    "Já existe uma conexão chamada \"" + connName + "\".\nEscolha outro nome.",
                     "Nome duplicado", JOptionPane.WARNING_MESSAGE);
             // Destaque de erro nativo do FlatLaf (contorno vermelho) no
             // campo especifico que precisa ser corrigido — alem do aviso
@@ -355,7 +355,7 @@ public final class ConnectionEditDialog {
     private static JPanel buildTestRow(JTextField host, JTextField port, JTextField schema, JTextField user,
             JPasswordField password, JDialog dialog, DriverRegistry driverRegistry,
             JComboBox<ProviderType> providerCombo) {
-        JButton testButton = new JButton("Testar conexao");
+        JButton testButton = new JButton("Testar conexão");
         JLabel testStatus = new JLabel(htmlStatus(" "));
         testStatus.setFont(testStatus.getFont().deriveFont(Font.PLAIN, 11f));
 
@@ -367,7 +367,7 @@ public final class ConnectionEditDialog {
         testButton.addActionListener(e -> {
             testButton.setEnabled(false);
             testStatus.setForeground(GridTheme.MUTED_TEXT);
-            testStatus.setText(htmlStatus("Testando conexao..."));
+            testStatus.setText(htmlStatus("Testando conexão..."));
             repack(dialog);
 
             ProviderType selectedProvider = (ProviderType) providerCombo.getSelectedItem();
@@ -396,7 +396,7 @@ public final class ConnectionEditDialog {
                     }
                     if (error == null) {
                         testStatus.setForeground(GridTheme.COLOR_LOGIC_TRUE);
-                        testStatus.setText(htmlStatus("Conexao bem-sucedida"));
+                        testStatus.setText(htmlStatus("Conexão bem-sucedida"));
                     } else {
                         testStatus.setForeground(GridTheme.COLOR_LOGIC_FALSE);
                         testStatus.setText(htmlStatus("Falha: " + error));

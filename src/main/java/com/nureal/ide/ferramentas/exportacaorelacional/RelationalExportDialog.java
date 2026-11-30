@@ -61,15 +61,15 @@ public final class RelationalExportDialog {
         String tabela = GridClipboard.detectSourceTable(table);
         if (tabela == null) {
             JOptionPane.showMessageDialog(ownerComponent,
-                    "Nao foi possivel identificar uma UNICA tabela de origem para este resultado "
+                    "Não foi possível identificar uma ÚNICA tabela de origem para este resultado "
                             + "(JOIN, expressao ou funcao) — a exportacao com dependencias so funciona para um "
                             + "SELECT de uma tabela so.",
-                    "Exportar com dependencias", JOptionPane.WARNING_MESSAGE);
+                    "Exportar com dependências", JOptionPane.WARNING_MESSAGE);
             return;
         }
         if (table.getSelectedRowCount() == 0) {
             JOptionPane.showMessageDialog(ownerComponent, "Selecione ao menos uma linha antes de exportar.",
-                    "Exportar com dependencias", JOptionPane.WARNING_MESSAGE);
+                    "Exportar com dependências", JOptionPane.WARNING_MESSAGE);
             return;
         }
         ResultTableModel model = (ResultTableModel) table.getModel();
@@ -116,7 +116,7 @@ public final class RelationalExportDialog {
         }
 
         void show() {
-            dialog = new JDialog(owner, "Exportar com dependencias — " + tabela, Dialog.ModalityType.APPLICATION_MODAL);
+            dialog = new JDialog(owner, "Exportar com dependências — " + tabela, Dialog.ModalityType.APPLICATION_MODAL);
             dialog.setLayout(new BorderLayout());
             dialog.add(buildHeader(), BorderLayout.NORTH);
             centerPanel = new JPanel(new BorderLayout());
@@ -137,7 +137,7 @@ public final class RelationalExportDialog {
             JLabel title = new JLabel(schema + "." + tabela + " — " + linhasSemente.size() + " linha(s) selecionada(s)");
             Typography.primary(title);
             incluirFilhosCheck = new JCheckBox("Incluir registros dependentes (filhos que referenciam as linhas selecionadas)");
-            JLabel info = new JLabel("Linhas PAI (necessarias para as chaves estrangeiras) sao sempre incluidas.");
+            JLabel info = new JLabel("Linhas PAI (necessarias para as chaves estrangeiras) são sempre incluidas.");
             Typography.tertiary(info);
             panel.add(title, BorderLayout.NORTH);
             JPanel middle = new JPanel(new BorderLayout());
@@ -148,7 +148,7 @@ public final class RelationalExportDialog {
         }
 
         private JComponent buildPlaceholder() {
-            statusLabel = new JLabel(" Clique em \"Gerar script\" para coletar as dependencias.");
+            statusLabel = new JLabel(" Clique em \"Gerar script\" para coletar as dependências.");
             Typography.tertiary(statusLabel);
             JPanel panel = new JPanel(new BorderLayout());
             panel.add(statusLabel, BorderLayout.NORTH);
@@ -181,7 +181,7 @@ public final class RelationalExportDialog {
         private void onGerar() {
             gerarButton.setEnabled(false);
             incluirFilhosCheck.setEnabled(false);
-            statusLabel.setText(" Coletando dependencias...");
+            statusLabel.setText(" Coletando dependências...");
             boolean incluirFilhos = incluirFilhosCheck.isSelected();
 
             new SwingWorker<String, Void>() {
@@ -197,8 +197,8 @@ public final class RelationalExportDialog {
                             grafo);
                     String script = InsertScriptBuilder.build(dialect, ordem, resultado.linhasPorTabela());
                     if (resultado.limiteAtingido()) {
-                        script = "-- AVISO: limite de linhas atingido — a exportacao pode estar incompleta "
-                                + "(cascata de dependencias grande demais). Considere exportar sem \"filhos\" "
+                        script = "-- AVISO: limite de linhas atingido — a exportação pode estar incompleta "
+                                + "(cascata de dependências grande demais). Considere exportar sem \"filhos\" "
                                 + "ou selecionar menos linhas.\n\n" + script;
                     }
                     return script;
@@ -213,9 +213,9 @@ public final class RelationalExportDialog {
                         showPreview();
                     } catch (Exception ex) {
                         Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
-                        statusLabel.setText(" Falha ao coletar dependencias.");
+                        statusLabel.setText(" Falha ao coletar dependências.");
                         JOptionPane.showMessageDialog(dialog,
-                                "Falha ao coletar dependencias:\n" + cause.getMessage(), "Exportar com dependencias",
+                                "Falha ao coletar dependências:\n" + cause.getMessage(), "Exportar com dependências",
                                 JOptionPane.ERROR_MESSAGE);
                     }
                 }
@@ -254,7 +254,7 @@ public final class RelationalExportDialog {
                 Files.writeString(file.toPath(), scriptGerado, StandardCharsets.UTF_8);
             } catch (IOException ex) {
                 JOptionPane.showMessageDialog(dialog, "Falha ao salvar arquivo:\n" + ex.getMessage(),
-                        "Exportar com dependencias", JOptionPane.ERROR_MESSAGE);
+                        "Exportar com dependências", JOptionPane.ERROR_MESSAGE);
             }
         }
     }

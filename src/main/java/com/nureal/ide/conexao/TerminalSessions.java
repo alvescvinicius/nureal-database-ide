@@ -105,16 +105,16 @@ public final class TerminalSessions {
         try {
             while (!lock.tryLock(LOCK_POLL_MS, TimeUnit.MILLISECONDS)) {
                 if (isCancelled.get()) {
-                    throw new SQLException("Execucao cancelada enquanto aguardava o terminal ficar livre.");
+                    throw new SQLException("Execução cancelada enquanto aguardava o terminal ficar livre.");
                 }
             }
         } catch (InterruptedException ie) {
             Thread.currentThread().interrupt();
-            throw new SQLException("Execucao cancelada enquanto aguardava o terminal ficar livre.", ie);
+            throw new SQLException("Execução cancelada enquanto aguardava o terminal ficar livre.", ie);
         }
         if (isCancelled.get()) {
             lock.unlock();
-            throw new SQLException("Execucao cancelada.");
+            throw new SQLException("Execução cancelada.");
         }
     }
 
@@ -136,7 +136,7 @@ public final class TerminalSessions {
                 dead = true;
             }
             if (dead) {
-                AppLogger.fine("Conexao do terminal caiu (ociosa " + (idle / 1000) + "s) — reconectando antes de executar.", null);
+                AppLogger.fine("Conexão do terminal caiu (ociosa " + (idle / 1000) + "s) — reconectando antes de executar.", null);
                 discard(key, s);
                 s = null;
                 replaced = true;
@@ -244,7 +244,7 @@ public final class TerminalSessions {
                     st.setQueryTimeout(ConnectionManager.VALIDATION_TIMEOUT_SECONDS);
                     st.execute(s.owner.dialect().keepAliveQuery());
                 } catch (SQLException | RuntimeException ex) {
-                    AppLogger.fine("Keep-alive do terminal falhou; a conexao sera trocada na proxima execucao: "
+                    AppLogger.fine("Keep-alive do terminal falhou; a conexão será trocada na próxima execução: "
                             + ex.getMessage(), null);
                     discard(key, s);
                 }

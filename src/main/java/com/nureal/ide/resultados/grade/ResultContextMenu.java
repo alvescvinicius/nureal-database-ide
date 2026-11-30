@@ -177,7 +177,7 @@ public final class ResultContextMenu {
             Object value = table.getValueAt(row, col);
             String text = (value == null) ? "" : value.toString();
             menu.add(item("Filtrar por este valor", () -> filter.filterByValue(modelColumn, text)));
-            menu.add(item("Ver conteudo completo", () ->
+            menu.add(item("Ver conteúdo completo", () ->
                     CellContentViewer.show(table, col, value)));
             if (fkOrigin != null && metadataSource != null) {
                 ColumnMetadata meta = metadataSource.metadataFor(modelColumn);
@@ -198,7 +198,7 @@ public final class ResultContextMenu {
             menu.add(item("Ordenar decrescente",
                     () -> sorter.setSingleSort(modelColumn, SortOrder.DESCENDING)));
             menu.addSeparator();
-            menu.add(item("Informacoes da coluna", () -> {
+            menu.add(item("Informações da coluna", () -> {
                 if (metadataSource != null) {
                     ColumnMetadataPopup.showDialog(table, metadataSource.metadataFor(modelColumn));
                 }
@@ -253,9 +253,9 @@ public final class ResultContextMenu {
             try {
                 action.run();
             } catch (Exception ex) {
-                AppLogger.severe("Falha ao executar acao do menu de contexto: " + text, ex);
+                AppLogger.severe("Falha ao executar ação do menu de contexto: " + text, ex);
                 JOptionPane.showMessageDialog(e.getSource() instanceof java.awt.Component c ? DialogUtil.owner(c) : null,
-                        "Nao foi possivel completar \"" + text + "\":\n" + ex.getMessage(),
+                        "Não foi possível completar \"" + text + "\":\n" + ex.getMessage(),
                         "Erro", JOptionPane.ERROR_MESSAGE);
             }
         });

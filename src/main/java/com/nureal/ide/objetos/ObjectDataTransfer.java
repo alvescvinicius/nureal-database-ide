@@ -54,8 +54,8 @@ final class ObjectDataTransfer {
         var profile = owner.activeWorkspace().profile;
         if (profile.provider() != null && profile.provider() != ProviderType.MYSQL) {
             JOptionPane.showMessageDialog(owner,
-                    "Backup/restauracao usa mysqldump/mysql e, por enquanto, so esta disponivel para conexoes MySQL.",
-                    "Backup / Restauracao", JOptionPane.INFORMATION_MESSAGE);
+                    "Backup/restauracao usa mysqldump/mysql e, por enquanto, só esta disponível para conexões MySQL.",
+                    "Backup / Restauração", JOptionPane.INFORMATION_MESSAGE);
             return;
         }
         String schemaName = owner.currentSchema().name();
@@ -176,7 +176,7 @@ final class ObjectDataTransfer {
                     owner.statusBar().setText(" Pronto.");
                     if (rows.isEmpty()) {
                         JOptionPane.showMessageDialog(owner,
-                                "O arquivo nao tem linhas de dados (so cabecalho, ou esta vazio).",
+                                "O arquivo não tem linhas de dados (só cabecalho, ou esta vazio).",
                                 "Importar CSV", JOptionPane.WARNING_MESSAGE);
                         return;
                     }

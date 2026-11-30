@@ -146,8 +146,8 @@ public enum GeneratorKind {
         case DATA_HORA -> "Data e hora";
         case DATA_NASCIMENTO -> "Data de nascimento";
         case BOOLEANO -> "Booleano (0/1)";
-        case NUMERO_INTEIRO -> "Numero inteiro";
-        case NUMERO_DECIMAL -> "Numero decimal";
+        case NUMERO_INTEIRO -> "Número inteiro";
+        case NUMERO_DECIMAL -> "Número decimal";
         case TEXTO -> "Texto generico";
         };
     }

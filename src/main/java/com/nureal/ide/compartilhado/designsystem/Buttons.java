@@ -33,6 +33,23 @@ public final class Buttons {
     private Buttons() {
     }
 
+    /**
+     * Botao de BARRA com texto (rodape da grade de resultados e sua linha de
+     * edicao): plano como os botoes de icone da barra de ferramentas — sem
+     * contorno, so o fundo do FlatLaf ao passar o mouse — e texto no tom
+     * secundario, igual ao restante do rodape ("500 de 500 linha(s)"). O
+     * contorno arredondado de {@link #styleSecondary} vira uma "pilula" num
+     * rodape fino e destoava do resto da interface.
+     */
+    public static void styleBarButton(JButton button) {
+        button.putClientProperty("JButton.buttonType", "toolBarButton");
+        button.putClientProperty(FlatClientProperties.STYLE, "arc: 6");
+        button.setMargin(new Insets(3, 8, 3, 8));
+        button.setIconTextGap(6);
+        button.setForeground(GridTheme.MUTED_TEXT);
+        button.setFocusable(false); // sem anel de foco verde depois do clique
+    }
+
     /** Botao secundario: contorno fino, cantos arredondados, sem preenchimento — a maioria dos botoes do app. */
     public static void styleSecondary(JButton button) {
         button.putClientProperty("JButton.buttonType", "roundRect");

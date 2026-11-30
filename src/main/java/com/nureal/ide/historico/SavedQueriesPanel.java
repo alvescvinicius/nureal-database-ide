@@ -2,6 +2,7 @@ package com.nureal.ide.historico;
 
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.HtmlText;
+import com.nureal.ide.compartilhado.ui.ListWidth;
 import com.nureal.ide.objetos.TreeHoverTracker;
 import com.nureal.ide.compartilhado.designsystem.IconType;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
@@ -24,6 +25,8 @@ import javax.swing.JPopupMenu;
 import javax.swing.JScrollPane;
 import javax.swing.ListSelectionModel;
 import javax.swing.SwingConstants;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import java.awt.BorderLayout;
 import java.awt.CardLayout;
 import java.awt.Component;
@@ -32,8 +35,10 @@ import java.awt.event.MouseEvent;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.function.Consumer;
 
@@ -56,13 +61,17 @@ public class SavedQueriesPanel extends JPanel {
     private final Consumer<Query> openAction;
     private final DefaultListModel<Query> model = new DefaultListModel<>();
     private final JList<Query> list = new JList<>(model);
-    private final NSearchField search = new NSearchField("Buscar por titulo ou SQL...");
+    private final NSearchField search = new NSearchField("Buscar por título ou SQL...");
     /** Alterna entre a lista e o estado vazio — mesma receita de {@link ConnectionsPanel#buildEmptyState}. */
     private final JPanel listCards = new JPanel(new CardLayout());
     private JLabel emptyTitle;
     private JLabel emptySub;
 
     private List<Query> all = new ArrayList<>();
+    /** Titulo + SQL em minusculas de cada query, calculados uma vez (nao a cada tecla) — limpos em {@link #reload}. */
+    private final Map<Query, String> searchText = new IdentityHashMap<>();
+    /** Debounce da busca: refiltra uma vez depois de uma pausa curta na digitacao, nao a cada tecla. */
+    private final Timer searchDebounce = new Timer(150, e -> applyFilter());
     private String activeConnection; // null = workspace "sem conexao" (SCRATCH)
 
     public SavedQueriesPanel(SavedQueryStore store, Consumer<Query> openAction) {
@@ -91,6 +100,8 @@ public class SavedQueriesPanel extends JPanel {
         if (list != null) {
             list.setSelectionBackground(GridTheme.SELECTION_BACKGROUND);
             list.setSelectionForeground(GridTheme.SELECTION_FOREGROUND);
+            // Fonte/tema novos mudam a largura das celulas (ver ListWidth).
+            SwingUtilities.invokeLater(this::applyFilter);
         }
     }
 
@@ -102,7 +113,8 @@ public class SavedQueriesPanel extends JPanel {
      * (revisao de UX).
      */
     private JComponent buildHeader() {
-        search.onTextChange(this::applyFilter);
+        searchDebounce.setRepeats(false);
+        search.onTextChange(searchDebounce::restart);
 
         JPanel header = new JPanel(new BorderLayout(0, 6));
         header.setOpaque(false);
@@ -233,7 +245,7 @@ public class SavedQueriesPanel extends JPanel {
 
     private void renameSelected(Query q) {
         // Centraliza na JANELA (nao neste painel, que fica na lateral) — ver DialogUtil.
-        String name = JOptionPane.showInputDialog(DialogUtil.owner(this), "Novo titulo:", q.title());
+        String name = JOptionPane.showInputDialog(DialogUtil.owner(this), "Novo título:", q.title());
         if (name == null || name.trim().isEmpty()) {
             return;
         }
@@ -250,7 +262,7 @@ public class SavedQueriesPanel extends JPanel {
         // acao irreversivel do app (ver ConnectionsPanel#onDelete) —
         // inconsistencia encontrada numa auditoria pedida pelo usuario.
         int ok = JOptionPane.showConfirmDialog(DialogUtil.owner(this),
-                "Excluir a query \"" + q.title() + "\"? Esta acao nao pode ser desfeita.",
+                "Excluir a query \"" + q.title() + "\"? Esta ação não pode ser desfeita.",
                 "Excluir query", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) {
             return;
@@ -266,19 +278,20 @@ public class SavedQueriesPanel extends JPanel {
     private void reportError(String action, IOException ex) {
         AppLogger.warning("Falha ao " + action + " query salva", ex);
         JOptionPane.showMessageDialog(DialogUtil.owner(this),
-                "Nao foi possivel " + action + " a query:\n" + ex.getMessage(),
+                "Não foi possível " + action + " a query:\n" + ex.getMessage(),
                 "Queries salvas", JOptionPane.ERROR_MESSAGE);
     }
 
     /** Recarrega do disco (chamado apos salvar/excluir/renomear, inclusive de fora deste painel). */
     public void reload() {
+        searchText.clear();
         try {
             all = store.loadAll();
         } catch (IOException ex) {
             all = new ArrayList<>();
             AppLogger.warning("Falha ao carregar queries salvas", ex);
             JOptionPane.showMessageDialog(DialogUtil.owner(this),
-                    "Nao foi possivel ler as queries salvas:\n" + ex.getMessage(),
+                    "Não foi possível ler as queries salvas:\n" + ex.getMessage(),
                     "Queries salvas", JOptionPane.WARNING_MESSAGE);
         }
         applyFilter();
@@ -290,29 +303,35 @@ public class SavedQueriesPanel extends JPanel {
      * {@code connectionName}: {@code null} para o workspace "sem conexao".
      */
     public void setActiveConnection(String connectionName) {
+        if (Objects.equals(this.activeConnection, connectionName)) {
+            return; // mesma conexao: a lista ja esta certa
+        }
         this.activeConnection = connectionName;
         applyFilter();
     }
 
     private void applyFilter() {
+        searchDebounce.stop();
         String f = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
         List<Query> filtered = new ArrayList<>();
         for (Query q : all) {
             if (!Objects.equals(q.connectionName(), activeConnection)) {
                 continue;
             }
-            if (!f.isEmpty()
-                    && !q.title().toLowerCase(Locale.ROOT).contains(f)
-                    && !q.sql().toLowerCase(Locale.ROOT).contains(f)) {
+            // Titulo e SQL juntos (separados por quebra de linha, que nunca
+            // aparece no campo de busca): mesmo resultado de testar os dois.
+            if (!f.isEmpty() && !searchText.computeIfAbsent(q,
+                    k -> k.title().toLowerCase(Locale.ROOT) + "\n" + k.sql().toLowerCase(Locale.ROOT)).contains(f)) {
                 continue;
             }
             filtered.add(q);
         }
         filtered.sort(Comparator.comparingLong(Query::updatedAt).reversed());
+        // Um evento so para a lista inteira e largura medida so nas celulas
+        // mais largas (ver ListWidth) — nao re-renderiza todo o HTML a cada tecla.
+        ListWidth.fitToWidest(list, filtered, q -> q.title().length(), 6);
         model.clear();
-        for (Query q : filtered) {
-            model.addElement(q);
-        }
+        model.addAll(filtered);
         updateEmptyState(filtered.isEmpty());
     }
 

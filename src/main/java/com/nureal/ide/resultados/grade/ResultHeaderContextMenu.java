@@ -64,7 +64,7 @@ final class ResultHeaderContextMenu {
         JMenu sortMenu = new JMenu("Ordenar");
         sortMenu.add(item("Crescente", () -> sorter.setSingleSort(modelColumn, SortOrder.ASCENDING)));
         sortMenu.add(item("Decrescente", () -> sorter.setSingleSort(modelColumn, SortOrder.DESCENDING)));
-        sortMenu.add(item("Remover ordenacao", sorter::clear));
+        sortMenu.add(item("Remover ordenação", sorter::clear));
         menu.add(sortMenu);
 
         menu.add(item("Filtrar por esta coluna...", () -> promptFilter(table, filter, modelColumn, columnName)));
@@ -84,7 +84,7 @@ final class ResultHeaderContextMenu {
         // disco): sem isto, o usuario nao tem como voltar para a largura
         // padrao uniforme depois de uma largura customizada/antiga ter sido
         // persistida, a nao ser apagando o arquivo de preferencias inteiro.
-        menu.add(item("Redefinir para largura padrao (todas)",
+        menu.add(item("Redefinir para largura padrão (todas)",
                 () -> runAndNotify(() -> ColumnAutoFit.applyDefaultWidths(table), onLayoutChanged)));
         menu.addSeparator();
 
@@ -94,11 +94,11 @@ final class ResultHeaderContextMenu {
 
         JMenuItem freeze = item("Congelar coluna", () -> { /* estrutura preparada; sem efeito ainda */ });
         freeze.setEnabled(false);
-        freeze.setToolTipText("Ainda nao implementado — reservado para uma proxima versao");
+        freeze.setToolTipText("Ainda não implementado — reservado para uma próxima versão");
         menu.add(freeze);
         menu.addSeparator();
 
-        menu.add(item("Informacoes da coluna", () -> {
+        menu.add(item("Informações da coluna", () -> {
             if (metadataSource != null) {
                 ColumnMetadataPopup.showDialog(table, metadataSource.metadataFor(modelColumn));
             }

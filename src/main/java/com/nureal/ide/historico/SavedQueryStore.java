@@ -147,7 +147,7 @@ public class SavedQueryStore {
         }
         StringBuilder sb = new StringBuilder();
         sb.append("# Nureal Database IDE - queries salvas\n");
-        sb.append("# Titulo e SQL em Base64 para preservar quebras de linha.\n\n");
+        sb.append("# Título e SQL em Base64 para preservar quebras de linha.\n\n");
         for (Query q : queries) {
             sb.append(HEADER).append('\n');
             sb.append("id=").append(q.id()).append('\n');

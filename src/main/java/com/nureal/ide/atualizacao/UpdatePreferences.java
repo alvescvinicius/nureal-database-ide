@@ -92,7 +92,7 @@ public class UpdatePreferences {
             Files.createDirectories(parent);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - preferencias de atualizacao automatica\n\n");
+        sb.append("# Nureal Database IDE - preferências de atualização automática\n\n");
         sb.append("autoCheckEnabled=").append(state.autoCheckEnabled()).append('\n');
         sb.append("skippedVersion=").append(state.skippedVersion()).append('\n');
         ArquivoSeguro.write(file, sb.toString());

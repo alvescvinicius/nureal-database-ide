@@ -42,6 +42,8 @@ public final class NIconRail extends JPanel {
     private static final long serialVersionUID = 1L;
     private static final int ICON_SIZE = 20;
     private static final int ITEM_WIDTH = 64;
+    /** Largura no modo compacto: so o icone (o nome fica na dica), como a barra de atividades do VS Code. */
+    private static final int ITEM_WIDTH_COMPACT = 44;
     private static final int INDICATOR_WIDTH = 3;
 
     private final List<RailItem> items = new ArrayList<>();
@@ -50,6 +52,7 @@ public final class NIconRail extends JPanel {
     private boolean panelOpen;
     private boolean indicatorOnRight;
     private boolean footerStarted;
+    private boolean compact;
 
     public NIconRail() {
         setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
@@ -150,6 +153,25 @@ public final class NIconRail extends JPanel {
         onSelect.accept(item.id);
     }
 
+    /**
+     * Modo compacto (ver {@code Density}): rail mais estreito, so icones — o
+     * rotulo de 9 px embaixo de cada icone e o que obrigava os 64 px de
+     * largura, tirados do editor em telas de notebook.
+     */
+    public void setCompact(boolean value) {
+        if (compact == value) {
+            return;
+        }
+        compact = value;
+        setBorder(BorderFactory.createEmptyBorder(value ? NTheme.SPACE_XS : NTheme.SPACE_SM, 0,
+                value ? NTheme.SPACE_XS : NTheme.SPACE_SM, 0));
+        for (RailItem item : items) {
+            item.applyCompact(value);
+        }
+        revalidate();
+        repaint();
+    }
+
     private void applySelection(String id) {
         selectedId = id;
         for (RailItem item : items) {
@@ -162,11 +184,14 @@ public final class NIconRail extends JPanel {
         private static final long serialVersionUID = 1L;
 
         private final String id;
+        private final String label;
+        private final JLabel textLabel;
         private boolean selected;
         private boolean action;
 
         RailItem(String id, IconType icon, String label, boolean enabled, String tooltip) {
             this.id = id;
+            this.label = label;
             setLayout(new BoxLayout(this, BoxLayout.Y_AXIS));
             setBorder(BorderFactory.createEmptyBorder(NTheme.SPACE_SM, NTheme.SPACE_XS, NTheme.SPACE_SM, NTheme.SPACE_XS));
             setAlignmentX(CENTER_ALIGNMENT);
@@ -180,7 +205,7 @@ public final class NIconRail extends JPanel {
             iconLabel.setAlignmentX(CENTER_ALIGNMENT);
             Buttons.bindThemedIcon(iconLabel, icon, ICON_SIZE, enabled ? NTheme::mutedColor : NIconRail::dimmedColor);
 
-            JLabel textLabel = new JLabel(label);
+            textLabel = new JLabel(label);
             textLabel.setHorizontalAlignment(SwingConstants.CENTER);
             textLabel.setAlignmentX(CENTER_ALIGNMENT);
             textLabel.setFont(textLabel.getFont().deriveFont(9f));
@@ -205,15 +230,7 @@ public final class NIconRail extends JPanel {
                 }
             });
 
-            // Preferred/maximum SO calculados depois de adicionar icone+rotulo
-            // (senao capturam o tamanho de um painel ainda vazio) — altura
-            // maxima = altura preferida trava o item no BoxLayout.Y_AXIS,
-            // senao ele "esticava" pra dividir igualmente todo o espaco
-            // vertical sobrando do rail entre os 4 itens (bug visual: icones
-            // espalhados pela janela inteira em vez de empilhados no topo).
-            Dimension pref = new Dimension(ITEM_WIDTH, getPreferredSize().height);
-            setPreferredSize(pref);
-            setMaximumSize(pref);
+            applyCompact(compact);
 
             addMouseListener(new MouseAdapter() {
                 @Override
@@ -223,6 +240,27 @@ public final class NIconRail extends JPanel {
                     }
                 }
             });
+        }
+
+        /** Rotulo visivel ou nao, respiro e largura do item — ver {@link NIconRail#setCompact}. */
+        void applyCompact(boolean value) {
+            textLabel.setVisible(!value);
+            int v = value ? NTheme.SPACE_SM - 2 : NTheme.SPACE_SM;
+            setBorder(BorderFactory.createEmptyBorder(v, NTheme.SPACE_XS, v, NTheme.SPACE_XS));
+            if (value && getToolTipText() == null) {
+                setToolTipText(label); // sem o rotulo, a dica e o unico lugar com o nome
+            }
+            // Preferred/maximum SO calculados com icone+rotulo ja adicionados
+            // (senao capturam o tamanho de um painel ainda vazio) — altura
+            // maxima = altura preferida trava o item no BoxLayout.Y_AXIS,
+            // senao ele "esticava" pra dividir igualmente todo o espaco
+            // vertical sobrando do rail entre os itens (icones espalhados
+            // pela janela inteira em vez de empilhados no topo).
+            setPreferredSize(null);
+            setMaximumSize(null);
+            Dimension pref = new Dimension(value ? ITEM_WIDTH_COMPACT : ITEM_WIDTH, getPreferredSize().height);
+            setPreferredSize(pref);
+            setMaximumSize(pref);
         }
 
         @Override

@@ -27,7 +27,26 @@ import java.awt.event.MouseMotionAdapter;
  */
 final class RowNumberGutter {
 
+    /** Client property do gutter com o {@code TableModelListener} que ele pendurou no modelo — ver {@link #detach}. */
+    private static final String MODEL_LISTENER_KEY = "nureal.gutter.modelListener";
+
     private RowNumberGutter() {
+    }
+
+    /**
+     * Solta o gutter do modelo (ver {@link ResultGrid#dispose()}): o modelo
+     * de um resultado vive mais que a grade que o exibe, e o listener abaixo
+     * prendia o gutter (e, por ele, a tabela inteira) na memoria — alem de
+     * continuar recalculando a largura a cada pagina carregada.
+     */
+    static void detach(JList<?> gutter, DefaultTableModel model) {
+        if (gutter == null || model == null) {
+            return;
+        }
+        if (gutter.getClientProperty(MODEL_LISTENER_KEY) instanceof javax.swing.event.TableModelListener l) {
+            model.removeTableModelListener(l);
+            gutter.putClientProperty(MODEL_LISTENER_KEY, null);
+        }
     }
 
     static JList<String> build(JTable table, DefaultTableModel model, SelectionManager selection) {
@@ -74,11 +93,13 @@ final class RowNumberGutter {
             list.setFixedCellWidth(textWidth + 6 + 8 + 6); // + padding do renderer (6,8) + folga
         };
         updateGutterWidth.run();
-        model.addTableModelListener(e -> {
+        javax.swing.event.TableModelListener modelListener = e -> {
             updateGutterWidth.run();
             list.revalidate();
             list.repaint();
-        });
+        };
+        model.addTableModelListener(modelListener);
+        list.putClientProperty(MODEL_LISTENER_KEY, modelListener);
         // mantem a numeracao/destaque em sincronia com ordenacao/filtro/selecao
         if (table.getRowSorter() != null) {
             table.getRowSorter().addRowSorterListener(e -> {

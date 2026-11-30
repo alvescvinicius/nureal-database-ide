@@ -197,7 +197,7 @@ public final class TriggerBuilderDialog {
             nameField = new JTextField(editMode ? triggerName : "", 24);
             nameField.setEditable(!editMode);
             if (editMode) {
-                nameField.setToolTipText("Renomear trigger nao e suportado por este assistente.");
+                nameField.setToolTipText("Renomear trigger não e suportado por este assistente.");
             }
             form.add(nameField, c);
 
@@ -247,7 +247,7 @@ public final class TriggerBuilderDialog {
             tabs = new JTabbedPane();
             tabs.addTab("Corpo do trigger", buildBodyTab());
             previewTabIndex = tabs.getTabCount();
-            tabs.addTab("DDL (pre-visualizacao)", buildPreviewTab());
+            tabs.addTab("DDL (pré-visualização)", buildPreviewTab());
             tabs.addChangeListener(e -> {
                 if (tabs.getSelectedIndex() == previewTabIndex) {
                     refreshPreview();
@@ -274,7 +274,7 @@ public final class TriggerBuilderDialog {
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
             previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-            JButton refresh = new JButton("Atualizar pre-visualizacao");
+            JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
             copy.addActionListener(a -> {
@@ -335,9 +335,9 @@ public final class TriggerBuilderDialog {
             }
             if (editMode) {
                 int choice = JOptionPane.showConfirmDialog(dialog,
-                        "MySQL nao tem ALTER TRIGGER: para atualizar, o trigger \"" + triggerName + "\" sera "
+                        "MySQL nao tem ALTER TRIGGER: para atualizar, o trigger \"" + triggerName + "\" será "
                                 + "REMOVIDO e recriado em seguida. Se o CREATE falhar (ex.: erro de sintaxe), o "
-                                + "trigger fica removido ate voce corrigir e executar de novo.\n\nContinuar?",
+                                + "trigger fica removido até você corrigir e executar de novo.\n\nContinuar?",
                         "Confirmar recriacao", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (choice != JOptionPane.YES_OPTION) {
                     return;
@@ -382,10 +382,10 @@ public final class TriggerBuilderDialog {
             }
             if (!SqlIdentifiers.isValid(name)) {
                 throw new SqlBuilderValidationException(
-                        "Nome de trigger invalido: \"" + name + "\". Use letras, numeros e _ (nao pode comecar com numero).");
+                        "Nome de trigger inválido: \"" + name + "\". Use letras, números e _ (não pode começar com número).");
             }
             if (nameTaken != null && nameTaken.test(name)) {
-                throw new SqlBuilderValidationException("Ja existe um trigger chamado \"" + name + "\".");
+                throw new SqlBuilderValidationException("Já existe um trigger chamado \"" + name + "\".");
             }
             return List.of(dialect.createTriggerStatement(name, timing, event, table, body));
         }

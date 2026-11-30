@@ -139,7 +139,7 @@ final class ObjectDdlActions {
         Conexao ws = owner.activeWorkspace();
         String schemaName = owner.currentSchema().name();
         String viewName = obj.name();
-        owner.statusBar().setText(" Carregando definicao de \"" + viewName + "\"...");
+        owner.statusBar().setText(" Carregando definição de \"" + viewName + "\"...");
         new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
@@ -169,8 +169,8 @@ final class ObjectDdlActions {
                                 }
                             });
                 } catch (Exception ex) {
-                    owner.showError("Falha ao carregar a definicao da view", ex);
-                    owner.statusBar().setText(" Falha ao carregar a definicao da view.");
+                    owner.showError("Falha ao carregar a definição da view", ex);
+                    owner.statusBar().setText(" Falha ao carregar a definição da view.");
                 }
             }
         }.execute();
@@ -183,7 +183,7 @@ final class ObjectDdlActions {
         }
         String viewName = obj.name();
         int choice = JOptionPane.showConfirmDialog(owner,
-                "Excluir a view \"" + viewName + "\" permanentemente? Esta operacao nao pode ser desfeita.",
+                "Excluir a view \"" + viewName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir view", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
             return;
@@ -191,7 +191,7 @@ final class ObjectDdlActions {
         Conexao ws = owner.activeWorkspace();
         String schemaName = owner.currentSchema().name();
         runDdlStatements(ws, List.of(owner.dialect().dropViewStatement(viewName)), () -> {
-            owner.statusBar().setText(" View \"" + viewName + "\" excluida.");
+            owner.statusBar().setText(" View \"" + viewName + "\" excluída.");
             if (ws == owner.activeWorkspace() && schemaName.equals(owner.currentSchema().name())) {
                 controller.refreshObjectTree(false);
             }
@@ -233,7 +233,7 @@ final class ObjectDdlActions {
         String schemaName = owner.currentSchema().name();
         String triggerName = obj.name();
         List<String> tableNames = owner.currentSchema().tables().stream().map(TableInfo::name).toList();
-        owner.statusBar().setText(" Carregando definicao de \"" + triggerName + "\"...");
+        owner.statusBar().setText(" Carregando definição de \"" + triggerName + "\"...");
         new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
@@ -263,8 +263,8 @@ final class ObjectDdlActions {
                                 }
                             });
                 } catch (Exception ex) {
-                    owner.showError("Falha ao carregar a definicao do trigger", ex);
-                    owner.statusBar().setText(" Falha ao carregar a definicao do trigger.");
+                    owner.showError("Falha ao carregar a definição do trigger", ex);
+                    owner.statusBar().setText(" Falha ao carregar a definição do trigger.");
                 }
             }
         }.execute();
@@ -277,7 +277,7 @@ final class ObjectDdlActions {
         }
         String triggerName = obj.name();
         int choice = JOptionPane.showConfirmDialog(owner,
-                "Excluir o trigger \"" + triggerName + "\" permanentemente? Esta operacao nao pode ser desfeita.",
+                "Excluir o trigger \"" + triggerName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir trigger", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
             return;
@@ -285,7 +285,7 @@ final class ObjectDdlActions {
         Conexao ws = owner.activeWorkspace();
         String schemaName = owner.currentSchema().name();
         runDdlStatements(ws, List.of(owner.dialect().dropTriggerStatement(triggerName)), () -> {
-            owner.statusBar().setText(" Trigger \"" + triggerName + "\" excluido.");
+            owner.statusBar().setText(" Trigger \"" + triggerName + "\" excluído.");
             if (ws == owner.activeWorkspace() && schemaName.equals(owner.currentSchema().name())) {
                 controller.refreshObjectTree(false);
             }
@@ -331,7 +331,7 @@ final class ObjectDdlActions {
         String routineName = obj.name();
         String label = isProcedure ? "procedure" : "function";
         int choice = JOptionPane.showConfirmDialog(owner,
-                "Excluir a " + label + " \"" + routineName + "\" permanentemente? Esta operacao nao pode ser desfeita.",
+                "Excluir a " + label + " \"" + routineName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir " + label, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
             return;
@@ -341,7 +341,7 @@ final class ObjectDdlActions {
         String dropSql = isProcedure ? owner.dialect().dropProcedureStatement(routineName)
                 : owner.dialect().dropFunctionStatement(routineName);
         runDdlStatements(ws, List.of(dropSql), () -> {
-            owner.statusBar().setText(" " + (isProcedure ? "Procedure" : "Function") + " \"" + routineName + "\" excluida.");
+            owner.statusBar().setText(" " + (isProcedure ? "Procedure" : "Function") + " \"" + routineName + "\" excluída.");
             if (ws == owner.activeWorkspace() && schemaName.equals(owner.currentSchema().name())) {
                 controller.refreshObjectTree(false);
             }
@@ -390,7 +390,7 @@ final class ObjectDdlActions {
         if (owner.addQueryTab(title, ddl)) {
             owner.statusBar().setText(" DDL enviado para uma nova aba do editor.");
         } else {
-            owner.statusBar().setText(" Nao foi possivel abrir uma aba nova (limite de abas atingido).");
+            owner.statusBar().setText(" Não foi possível abrir uma aba nova (limite de abas atingido).");
         }
     }
 }

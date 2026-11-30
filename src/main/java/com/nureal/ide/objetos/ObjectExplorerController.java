@@ -17,6 +17,7 @@ import com.nureal.ide.compartilhado.designsystem.Buttons;
 import com.nureal.ide.compartilhado.designsystem.Typography;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
 import com.nureal.ide.compartilhado.designsystem.Spacing;
+import com.nureal.ide.compartilhado.designsystem.Density;
 
 import java.awt.BorderLayout;
 import java.awt.Component;
@@ -125,7 +126,7 @@ public final class ObjectExplorerController {
 	// ---------- Construcao do painel ----------
 
 	public JComponent buildObjectBrowser() {
-		objectTree = new JTree(new DefaultTreeModel(new DefaultMutableTreeNode("Sem conexao"))) {
+		objectTree = new JTree(new DefaultTreeModel(new DefaultMutableTreeNode("Sem conexão"))) {
 			private static final long serialVersionUID = 1L;
 
 			/**
@@ -180,6 +181,12 @@ public final class ObjectExplorerController {
 		// entre a arvore e o proximo grupo (WORKSPACE) da barra lateral.
 		objectTree.setVisibleRowCount(12);
 		objectTree.setRowHeight(owner.scaledPx(owner.resultRowHeightBasePx()));
+		// Altura de linha fixa + largeModel: o JTree passa a usar o
+		// FixedHeightLayoutCache, que so mede (chama o renderer) as linhas
+		// VISIVEIS. Sem isto, trocar de aba de conexao remontava a arvore e
+		// media TODAS as tabelas do esquema expandido na thread da interface
+		// — milhares de chamadas ao renderer a cada troca em esquemas grandes.
+		objectTree.setLargeModel(true);
 		objectTree.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
 		objectTree.setCellRenderer(new ObjectTreeCellRenderer());
 		TreeHoverTracker.installOnTree(objectTree);
@@ -228,7 +235,7 @@ public final class ObjectExplorerController {
 		// antes parecia "voltar"/"recolher". Unico ponto de troca na tela (alem
 		// do menu de contexto): a copia na ponta da linha do schema saiu.
 		JButton switchSchemaButton = Buttons.iconButton(IconType.SWAP, 13, () -> GridTheme.MUTED_TEXT);
-		switchSchemaButton.setToolTipText("Trocar esquema (lista rapida com busca)");
+		switchSchemaButton.setToolTipText("Trocar esquema (lista rápida com busca)");
 		switchSchemaButton.addActionListener(e -> showSchemaQuickSwitch(switchSchemaButton));
 
 		JButton refreshObjectsButton = Buttons.iconButton(IconType.REFRESH, 13, () -> GridTheme.MUTED_TEXT);
@@ -253,22 +260,22 @@ public final class ObjectExplorerController {
 		searchRow.add(objectSearch, BorderLayout.CENTER);
 		searchRow.add(headerIcons, BorderLayout.EAST);
 		// Linha fina embaixo separa as ferramentas do conteudo da arvore.
-		searchRow.setBorder(BorderFactory.createCompoundBorder(
-				new javax.swing.border.AbstractBorder() {
-					private static final long serialVersionUID = 1L;
+		objectSearchRow = searchRow;
+		objectSearchRowLine = new javax.swing.border.AbstractBorder() {
+			private static final long serialVersionUID = 1L;
 
-					@Override
-					public void paintBorder(java.awt.Component c, java.awt.Graphics g, int x, int y, int w, int h) {
-						g.setColor(GridTheme.HEADER_BORDER);
-						g.fillRect(x, y + h - 1, w, 1);
-					}
+			@Override
+			public void paintBorder(java.awt.Component c, java.awt.Graphics g, int x, int y, int w, int h) {
+				g.setColor(GridTheme.HEADER_BORDER);
+				g.fillRect(x, y + h - 1, w, 1);
+			}
 
-					@Override
-					public java.awt.Insets getBorderInsets(java.awt.Component c) {
-						return new java.awt.Insets(0, 0, 1, 0);
-					}
-				},
-				BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM)));
+			@Override
+			public java.awt.Insets getBorderInsets(java.awt.Component c) {
+				return new java.awt.Insets(0, 0, 1, 0);
+			}
+		};
+		applySearchRowPadding();
 
 		// Busca e acoes do esquema (trocar, atualizar, criar) ficam DENTRO do
 		// quadro do esquema, junto da arvore — pedido do usuario: separa
@@ -336,7 +343,21 @@ public final class ObjectExplorerController {
 		if (objectBrowserPanel != null) {
 			objectBrowserPanel.setBorder(BorderFactory.createEmptyBorder(outer, outer, outer, outer));
 		}
+		applySearchRowPadding();
 	}
+
+	/** Linha de busca/acoes do esquema: respiro menor no modo compacto (ver {@link Density}). */
+	private void applySearchRowPadding() {
+		if (objectSearchRow == null) {
+			return;
+		}
+		int pad = Density.pick(Spacing.SM, Spacing.XS);
+		objectSearchRow.setBorder(BorderFactory.createCompoundBorder(objectSearchRowLine,
+				BorderFactory.createEmptyBorder(pad, pad, pad, pad)));
+	}
+
+	private JPanel objectSearchRow;
+	private javax.swing.border.Border objectSearchRowLine;
 
 	// ---------- Populacao / filtro da arvore ----------
 
@@ -347,9 +368,62 @@ public final class ObjectExplorerController {
 	}
 
 	private void applyObjectFilter() {
-		if (owner.currentSchema() != null) {
-			rebuildTree(objectSearch.getText());
+		SchemaInfo schema = owner.currentSchema();
+		if (schema == null) {
+			return;
 		}
+		String normalized = normalizeFilter(objectSearch.getText());
+		if (schema == lastFilteredSchema && normalized.equals(lastAppliedFilter)) {
+			return; // so espaco/caixa mudou: a arvore ja mostra exatamente isto
+		}
+		rebuildTree(objectSearch.getText());
+	}
+
+	private static String normalizeFilter(String filter) {
+		return filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
+	}
+
+	// ---------- Indice de busca ----------
+	// Nomes (e colunas) em minusculas calculados UMA vez por esquema, nao a
+	// cada tecla: o filtro varria todas as tabelas e todas as colunas de cada
+	// uma, criando uma String nova (toLowerCase) por nome a cada letra
+	// digitada — em esquemas com milhares de tabelas a digitacao engasgava.
+
+	private SchemaInfo searchIndexSchema;
+	private final Map<TableInfo, String> lowerTableNames = new java.util.IdentityHashMap<>();
+	/** Nomes das colunas de cada tabela, em minusculas, separados por quebra de linha (nunca aparece no filtro). */
+	private final Map<TableInfo, String> lowerColumnNames = new java.util.IdentityHashMap<>();
+	private final Map<String, String> lowerRoutineNames = new java.util.HashMap<>();
+	/** Esquema/filtro que a arvore mostra agora — ver {@link #applyObjectFilter}. */
+	private SchemaInfo lastFilteredSchema;
+	private String lastAppliedFilter;
+
+	private void ensureSearchIndex(SchemaInfo schema) {
+		if (schema != searchIndexSchema) {
+			searchIndexSchema = schema;
+			lowerTableNames.clear();
+			lowerColumnNames.clear();
+			lowerRoutineNames.clear();
+		}
+	}
+
+	private boolean tableMatches(TableInfo t, String f) {
+		String name = lowerTableNames.computeIfAbsent(t, k -> k.name().toLowerCase(Locale.ROOT));
+		if (name.contains(f)) {
+			return true;
+		}
+		String columns = lowerColumnNames.computeIfAbsent(t, k -> {
+			StringBuilder sb = new StringBuilder();
+			for (ColumnInfo c : k.columns()) {
+				sb.append(c.name().toLowerCase(Locale.ROOT)).append('\n');
+			}
+			return sb.toString();
+		});
+		return columns.contains(f);
+	}
+
+	private boolean nameMatches(String name, String f) {
+		return lowerRoutineNames.computeIfAbsent(name, k -> k.toLowerCase(Locale.ROOT)).contains(f);
 	}
 
 	/** Foca o campo "Buscar objeto..." (ver {@code MainWindow#focusObjectSearch}, atalho Ctrl+K). */
@@ -431,15 +505,18 @@ public final class ObjectExplorerController {
 
 	private void rebuildTree(String filter) {
 		java.util.Set<String> expandedObjects = expandedObjectKeys();
-		String f = filter == null ? "" : filter.trim().toLowerCase(Locale.ROOT);
+		String f = normalizeFilter(filter);
 		boolean filtering = !f.isEmpty();
 		SchemaInfo schema = owner.currentSchema();
+		ensureSearchIndex(schema);
+		lastFilteredSchema = schema;
+		lastAppliedFilter = f;
 
 		DefaultMutableTreeNode root = new DefaultMutableTreeNode(
 				new ObjNode(NodeType.SCHEMA, schema.name(), schema.name(), null, null, null));
 
 		addTableCategory(root, "Tabelas", schema.tables(), NodeType.TABLE, "TABLE", f, filtering);
-		addTableCategory(root, "Visualizacoes", schema.views(), NodeType.VIEW, "VIEW", f, filtering);
+		addTableCategory(root, "Visualizações", schema.views(), NodeType.VIEW, "VIEW", f, filtering);
 		addNameCategory(root, "Procedures", schema.procedures(), NodeType.ROUTINE, "PROCEDURE", f, filtering);
 		addNameCategory(root, "Functions", schema.functions(), NodeType.ROUTINE, "FUNCTION", f, filtering);
 		addNameCategory(root, "Triggers", schema.triggers(), NodeType.TRIGGER, "TRIGGER", f, filtering);
@@ -513,7 +590,7 @@ public final class ObjectExplorerController {
 		DefaultMutableTreeNode cat = new DefaultMutableTreeNode();
 		int shown = 0;
 		for (TableInfo t : items) {
-			if (filtering && !contains(t.name(), f) && !anyColumnMatches(t, f)) {
+			if (filtering && !tableMatches(t, f)) {
 				continue;
 			}
 			DefaultMutableTreeNode tn = new DefaultMutableTreeNode(new ObjNode(type, t.name(), t.name(), kind, t, null));
@@ -532,21 +609,12 @@ public final class ObjectExplorerController {
 		}
 	}
 
-	private static boolean anyColumnMatches(TableInfo t, String f) {
-		for (ColumnInfo c : t.columns()) {
-			if (contains(c.name(), f)) {
-				return true;
-			}
-		}
-		return false;
-	}
-
 	private void addNameCategory(DefaultMutableTreeNode root, String label, List<String> items, NodeType type,
 			String kind, String f, boolean filtering) {
 		DefaultMutableTreeNode cat = new DefaultMutableTreeNode();
 		int shown = 0;
 		for (String name : items) {
-			if (filtering && !contains(name, f)) {
+			if (filtering && !nameMatches(name, f)) {
 				continue;
 			}
 			cat.add(new DefaultMutableTreeNode(new ObjNode(type, name, name, kind, null, null)));
@@ -556,10 +624,6 @@ public final class ObjectExplorerController {
 			cat.setUserObject(new ObjNode(NodeType.CATEGORY, label + " (" + items.size() + ")", label, kind, null, null));
 			root.add(cat);
 		}
-	}
-
-	private static boolean contains(String value, String lowerFilter) {
-		return lowerFilter.isEmpty() || value.toLowerCase(Locale.ROOT).contains(lowerFilter);
 	}
 
 	private void expandCategories(DefaultMutableTreeNode root) {
@@ -663,7 +727,7 @@ public final class ObjectExplorerController {
 				&& !owner.activeWorkspace().schemaList.isEmpty();
 		switchSchema.setEnabled(canSwitch);
 		if (!canSwitch) {
-			switchSchema.setToolTipText("Esta conexao usa um esquema fixo definido no cadastro.");
+			switchSchema.setToolTipText("Esta conexão usa um esquema fixo definido no cadastro.");
 		}
 		switchSchema.addActionListener(a -> switchSchema());
 		menu.add(switchSchema);
@@ -684,23 +748,23 @@ public final class ObjectExplorerController {
 		createRoutine.addActionListener(a -> ddlActions.createRoutine(null));
 		menu.add(createRoutine);
 		menu.addSeparator();
-		JMenuItem manageUsers = new JMenuItem("Gerenciar usuarios e privilegios...");
+		JMenuItem manageUsers = new JMenuItem("Gerenciar usuários e privilégios...");
 		manageUsers.addActionListener(a -> openUserManagement());
 		menu.add(manageUsers);
 		JMenuItem processList = new JMenuItem("Sessoes ativas (PROCESSLIST)...");
 		processList.addActionListener(a -> openProcessList());
 		menu.add(processList);
-		JMenuItem serverStatus = new JMenuItem("Variaveis e status do servidor...");
+		JMenuItem serverStatus = new JMenuItem("Variáveis e status do servidor...");
 		serverStatus.addActionListener(a -> openServerStatus());
 		menu.add(serverStatus);
 		menu.addSeparator();
 		JMenuItem erDiagram = new JMenuItem("Diagrama ER...");
 		erDiagram.addActionListener(a -> openErDiagram());
 		menu.add(erDiagram);
-		JMenuItem eventsReplication = new JMenuItem("Eventos e replicacao...");
+		JMenuItem eventsReplication = new JMenuItem("Eventos e replicação...");
 		eventsReplication.addActionListener(a -> openEventsReplication());
 		menu.add(eventsReplication);
-		JMenuItem backupRestore = new JMenuItem("Backup e restauracao...");
+		JMenuItem backupRestore = new JMenuItem("Backup e restauração...");
 		backupRestore.addActionListener(a -> dataTransfer.openBackupRestore());
 		menu.add(backupRestore);
 		return menu;
@@ -748,7 +812,7 @@ public final class ObjectExplorerController {
 	/** Unico item: abre o dialogo ja existente de eventos/replicacao (ver {@link #openEventsReplication}) — nao ha assistente de criacao de evento hoje. */
 	private JPopupMenu buildEventsCategoryContextMenu() {
 		JPopupMenu menu = new JPopupMenu();
-		JMenuItem openItem = new JMenuItem("Abrir eventos e replicacao...");
+		JMenuItem openItem = new JMenuItem("Abrir eventos e replicação...");
 		openItem.addActionListener(a -> openEventsReplication());
 		menu.add(openItem);
 		return menu;
@@ -791,18 +855,22 @@ public final class ObjectExplorerController {
 				boolean loaded = ws.loadedSchemas.containsKey(name);
 				setText((name.equals(current) ? "\u2713 " : "   ") + name);
 				setFont(getFont().deriveFont(name.equals(current) ? java.awt.Font.BOLD : java.awt.Font.PLAIN));
-				setToolTipText(loaded ? "Ja carregado nesta sessao: abre na hora" : null);
+				setToolTipText(loaded ? "Já carregado nesta sessão: abre na hora" : null);
 				return this;
 			}
 		});
 		Runnable refill = () -> {
 			String f = search.getText() == null ? "" : search.getText().trim().toLowerCase(Locale.ROOT);
-			model.clear();
+			List<String> matching = new ArrayList<>();
 			for (String name : ws.schemaList) {
 				if (f.isEmpty() || name.toLowerCase(Locale.ROOT).contains(f)) {
-					model.addElement(name);
+					matching.add(name);
 				}
 			}
+			// Um evento so para a lista inteira (addElement um a um avisava a
+			// JList a cada esquema).
+			model.clear();
+			model.addAll(matching);
 			if (!model.isEmpty()) {
 				list.setSelectedIndex(0);
 			}
@@ -864,7 +932,7 @@ public final class ObjectExplorerController {
 			return;
 		}
 		if (owner.activeWorkspace().schemaList == null || owner.activeWorkspace().schemaList.isEmpty()) {
-			owner.statusBar().setText(" Esta conexao usa um esquema fixo definido no cadastro.");
+			owner.statusBar().setText(" Esta conexão usa um esquema fixo definido no cadastro.");
 			return;
 		}
 		owner.setCurrentSchema(null); // ja zera activeWorkspace().schema tambem (ver MainWindow#setCurrentSchema)
@@ -932,7 +1000,7 @@ public final class ObjectExplorerController {
 		}
 		if (!typed.equals(schemaName)) {
 			JOptionPane.showMessageDialog(owner,
-					"O nome digitado nao confere com \"" + schemaName + "\". Nada foi excluido.",
+					"O nome digitado não confere com \"" + schemaName + "\". Nada foi excluído.",
 					"Excluir esquema", JOptionPane.WARNING_MESSAGE);
 			return;
 		}
@@ -954,7 +1022,7 @@ public final class ObjectExplorerController {
 				try {
 					List<String> schemas = get();
 					ws.schemaList = schemas;
-					owner.statusBar().setText(" Esquema \"" + schemaName + "\" excluido.");
+					owner.statusBar().setText(" Esquema \"" + schemaName + "\" excluído.");
 					if (wasOpenSchema && ws == owner.activeWorkspace()) {
 						owner.setCurrentSchema(null);
 					}
@@ -1050,7 +1118,7 @@ public final class ObjectExplorerController {
 	/** Visibilidade de pacote (nao mais private): FERRAMENTAS da sidebar unificada tambem chama (ver {@code MainWindow#buildLeftSide}). */
 	public void openUserManagement() {
 		if (owner.activeWorkspace() == null || !owner.activeWorkspace().mgr.isConnected()) {
-			owner.statusBar().setText(" Conecte-se a um servidor antes de gerenciar usuarios.");
+			owner.statusBar().setText(" Conecte-se a um servidor antes de gerenciar usuários.");
 			return;
 		}
 		// Administracao de usuarios/privilegios e capacidade OPCIONAL (ver
@@ -1059,7 +1127,7 @@ public final class ObjectExplorerController {
 		// implementacao "lanca excecao" so pra existir.
 		Optional<SecurityCapability> security = owner.dialect().security();
 		if (security.isEmpty()) {
-			owner.statusBar().setText(" Este banco nao suporta gerenciamento de usuarios/privilegios pela IDE.");
+			owner.statusBar().setText(" Este banco não suporta gerenciamento de usuarios/privilegios pela IDE.");
 			return;
 		}
 		SecurityCapability dialect = security.get();
@@ -1068,7 +1136,7 @@ public final class ObjectExplorerController {
 		List<String> currentSchemaTables = owner.currentSchema() != null
 				? owner.currentSchema().tables().stream().map(TableInfo::name).toList()
 				: List.of();
-		owner.statusBar().setText(" Carregando usuarios do servidor...");
+		owner.statusBar().setText(" Carregando usuários do servidor...");
 		runQuery(ws, dialect.listUsersQuery(), userRows -> {
 			List<DbUserInfo> users = new ArrayList<>();
 			for (Object[] row : userRows) {
@@ -1098,16 +1166,16 @@ public final class ObjectExplorerController {
 						Throwable cause = ex instanceof java.util.concurrent.ExecutionException ? ex.getCause() : ex;
 						owner.statusBar().setText(" Falha ao listar esquemas.");
 						JOptionPane.showMessageDialog(owner, "Falha ao listar esquemas:\n" + cause.getMessage(),
-								"Usuarios e privilegios", JOptionPane.ERROR_MESSAGE);
+								"Usuários e privilégios", JOptionPane.ERROR_MESSAGE);
 					}
 				}
 			}.execute();
 		}, ex -> {
-			owner.statusBar().setText(" Falha ao listar usuarios.");
+			owner.statusBar().setText(" Falha ao listar usuários.");
 			JOptionPane.showMessageDialog(owner,
-					"Falha ao listar usuarios do servidor (a conexao pode nao ter privilegio para ler mysql.user):\n"
+					"Falha ao listar usuários do servidor (a conexão pode não ter privilégio para ler mysql.user):\n"
 							+ ex.getMessage(),
-					"Usuarios e privilegios", JOptionPane.ERROR_MESSAGE);
+					"Usuários e privilégios", JOptionPane.ERROR_MESSAGE);
 		});
 	}
 
@@ -1119,7 +1187,7 @@ public final class ObjectExplorerController {
 		}
 		Optional<AdminCapability> admin = owner.dialect().admin();
 		if (admin.isEmpty()) {
-			owner.statusBar().setText(" Este banco nao suporta monitoramento de sessoes pela IDE.");
+			owner.statusBar().setText(" Este banco não suporta monitoramento de sessoes pela IDE.");
 			return;
 		}
 		Conexao ws = owner.activeWorkspace();
@@ -1139,7 +1207,7 @@ public final class ObjectExplorerController {
 		}
 		Optional<AdminCapability> admin = owner.dialect().admin();
 		if (admin.isEmpty()) {
-			owner.statusBar().setText(" Este banco nao suporta variaveis/status de servidor pela IDE.");
+			owner.statusBar().setText(" Este banco não suporta variaveis/status de servidor pela IDE.");
 			return;
 		}
 		Conexao ws = owner.activeWorkspace();
@@ -1187,7 +1255,7 @@ public final class ObjectExplorerController {
 		}
 		Optional<ReplicationCapability> replication = owner.dialect().replication();
 		if (replication.isEmpty()) {
-			owner.statusBar().setText(" Este banco nao suporta eventos agendados/replicacao pela IDE.");
+			owner.statusBar().setText(" Este banco não suporta eventos agendados/replicacao pela IDE.");
 			return;
 		}
 		Conexao ws = owner.activeWorkspace();
@@ -1204,7 +1272,7 @@ public final class ObjectExplorerController {
 		menu.add(properties);
 		JMenuItem rename = new JMenuItem("Renomear...");
 		rename.setEnabled(false);
-		rename.setToolTipText("Ainda nao implementado — reservado para uma proxima versao");
+		rename.setToolTipText("Ainda não implementado — reservado para uma próxima versão");
 		menu.add(rename);
 		menu.addSeparator();
 		JMenuItem copyName = new JMenuItem("Copiar nome (Ctrl+C)");
@@ -1328,7 +1396,7 @@ public final class ObjectExplorerController {
 				sb.append(msgType).append(": ").append(msgText).append('\n');
 			}
 			JOptionPane.showMessageDialog(owner,
-					sb.length() > 0 ? sb.toString() : "Concluido (sem mensagem do servidor).",
+					sb.length() > 0 ? sb.toString() : "Concluído (sem mensagem do servidor).",
 					"Manutencao de tabela — " + obj.name(), JOptionPane.INFORMATION_MESSAGE);
 		}, ex -> {
 			owner.statusBar().setText(" Falha na manutencao de \"" + obj.name() + "\".");
@@ -1491,7 +1559,7 @@ public final class ObjectExplorerController {
 		if (owner.addQueryTab(title, sql)) {
 			owner.statusBar().setText(statusOnSuccess);
 		} else {
-			owner.statusBar().setText(" Nao foi possivel abrir uma aba nova (limite de abas atingido).");
+			owner.statusBar().setText(" Não foi possível abrir uma aba nova (limite de abas atingido).");
 		}
 	}
 
@@ -1507,7 +1575,7 @@ public final class ObjectExplorerController {
 		if (fks.isEmpty()) {
 			JMenuItem none = new JMenuItem("Gerar JOIN");
 			none.setEnabled(false);
-			none.setToolTipText("Esta tabela nao tem chaves estrangeiras conhecidas.");
+			none.setToolTipText("Esta tabela não tem chaves estrangeiras conhecidas.");
 			return none;
 		}
 		if (fks.size() == 1) {
@@ -1629,7 +1697,7 @@ public final class ObjectExplorerController {
 		if (previous != null) {
 			showObjectProperties(previous);
 		} else if (owner.statusBar() != null) {
-			owner.statusBar().setText(" Sem objeto anterior no historico de navegacao.");
+			owner.statusBar().setText(" Sem objeto anterior no histórico de navegação.");
 		}
 	}
 
@@ -1673,19 +1741,19 @@ public final class ObjectExplorerController {
 		ResultTableModel fkModel = null;
 		if (isTableLike) {
 			colModel = metadataModel("Colunas", "Coluna", "Tipo", "Nulo", "Chave", "Default", "Extra",
-					"Comentario");
+					"Comentário");
 			tabs.addTab("Colunas", metadataGrid("Colunas", colModel, 1));
 			if ("TABLE".equals(obj.kind())) {
-				idxModel = metadataModel("Indices", "Indice", "Unico", "Tipo", "Colunas");
-				tabs.addTab("Indices", metadataGrid("Indices", idxModel));
-				fkModel = metadataModel("Chaves estrangeiras", "Constraint", "Coluna(s)", "Referencia",
+				idxModel = metadataModel("Índices", "Índice", "Único", "Tipo", "Colunas");
+				tabs.addTab("Índices", metadataGrid("Índices", idxModel));
+				fkModel = metadataModel("Chaves estrangeiras", "Constraint", "Coluna(s)", "Referência",
 						"Coluna(s) ref.", "On Update", "On Delete");
 				tabs.addTab("Chaves estrangeiras", metadataGrid("Chaves estrangeiras", fkModel));
 			}
 		}
 
 		org.fife.ui.rsyntaxtextarea.RSyntaxTextArea ddlArea =
-				new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea("Carregando definicao...");
+				new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea("Carregando definição...");
 		SqlEditorPane.styleAsReadOnlySql(ddlArea);
 		tabs.addTab("DDL", new JScrollPane(ddlArea));
 
@@ -1754,13 +1822,13 @@ public final class ObjectExplorerController {
 				try {
 					TableDetails d = get();
 					for (ColumnDetail c : d.columns()) {
-						colModel.addRow(new Object[] { c.name(), c.type(), c.nullable() ? "Sim" : "Nao",
+						colModel.addRow(new Object[] { c.name(), c.type(), c.nullable() ? "Sim" : "Não",
 								prettyKey(c.key()), c.defaultValue() == null ? "" : c.defaultValue(),
 								c.extra() == null ? "" : c.extra(), c.comment() == null ? "" : c.comment() });
 					}
 					if (idxModel != null) {
 						for (IndexInfo ix : d.indexes()) {
-							idxModel.addRow(new Object[] { ix.name(), ix.unique() ? "Sim" : "Nao", ix.type(),
+							idxModel.addRow(new Object[] { ix.name(), ix.unique() ? "Sim" : "Não", ix.type(),
 									String.join(", ", ix.columns()) });
 						}
 					}
@@ -1786,8 +1854,8 @@ public final class ObjectExplorerController {
 		}
 		return switch (key) {
 		case "PRI" -> "PK";
-		case "UNI" -> "Unica";
-		case "MUL" -> "Indice";
+		case "UNI" -> "Única";
+		case "MUL" -> "Índice";
 		default -> key;
 		};
 	}
@@ -1797,7 +1865,7 @@ public final class ObjectExplorerController {
 			@Override
 			protected String doInBackground() throws Exception {
 				if (!owner.connectionManager().isConnected()) {
-					return "Sem conexao ativa.";
+					return "Sem conexão ativa.";
 				}
 				Connection conn = owner.connectionManager().getConnection();
 				String sql = owner.dialect().definitionQuery(obj.kind(), obj.name());
@@ -1805,9 +1873,9 @@ public final class ObjectExplorerController {
 					if (rs.next()) {
 						int idx = pickDefinitionColumn(rs.getMetaData());
 						String def = rs.getString(idx);
-						return (def != null) ? def : "(sem definicao)";
+						return (def != null) ? def : "(sem definição)";
 					}
-					return "(sem definicao)";
+					return "(sem definição)";
 				}
 			}
 
@@ -1817,8 +1885,8 @@ public final class ObjectExplorerController {
 					target.setText(get());
 				} catch (Exception ex) {
 					Throwable c = (ex.getCause() != null) ? ex.getCause() : ex;
-					AppLogger.warning("Falha ao carregar a definicao do objeto", ex);
-					target.setText("Erro ao carregar a definicao: " + c.getMessage());
+					AppLogger.warning("Falha ao carregar a definição do objeto", ex);
+					target.setText("Erro ao carregar a definição: " + c.getMessage());
 				}
 				target.setCaretPosition(0);
 			}
@@ -1843,9 +1911,9 @@ public final class ObjectExplorerController {
 			if (rs.next()) {
 				int idx = pickDefinitionColumn(rs.getMetaData());
 				String def = rs.getString(idx);
-				return (def != null) ? def : "-- (sem definicao)";
+				return (def != null) ? def : "-- (sem definição)";
 			}
-			return "-- (sem definicao)";
+			return "-- (sem definição)";
 		}
 	}
 
@@ -1898,7 +1966,7 @@ public final class ObjectExplorerController {
 	private static String prettyKind(String kind) {
 		return switch (kind) {
 		case "TABLE" -> "Tabela";
-		case "VIEW" -> "Visualizacao";
+		case "VIEW" -> "Visualização";
 		case "PROCEDURE" -> "Procedure";
 		case "FUNCTION" -> "Function";
 		case "TRIGGER" -> "Trigger";

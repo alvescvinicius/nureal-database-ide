@@ -187,7 +187,7 @@ public final class DdlAssistantDialog {
             nameField = new JTextField(alterMode ? alterTableName : "", 24);
             nameField.setEditable(!alterMode);
             if (alterMode) {
-                nameField.setToolTipText("Renomear tabela nao e suportado por este assistente.");
+                nameField.setToolTipText("Renomear tabela não e suportado por este assistente.");
             }
             form.add(nameField, c);
 
@@ -222,11 +222,11 @@ public final class DdlAssistantDialog {
             tabs = new JTabbedPane();
             tabs.addTab("Colunas", buildColumnsTab());
             tabs.addTab("Chaves estrangeiras", buildForeignKeysTab());
-            tabs.addTab("Indices", buildIndexesTab());
+            tabs.addTab("Índices", buildIndexesTab());
             suggestionsTabIndex = tabs.getTabCount();
             tabs.addTab("Sugestoes de normalizacao", buildSuggestionsTab());
             previewTabIndex = tabs.getTabCount();
-            tabs.addTab("DDL (pre-visualizacao)", buildPreviewTab());
+            tabs.addTab("DDL (pré-visualização)", buildPreviewTab());
             tabs.addChangeListener(e -> {
                 int idx = tabs.getSelectedIndex();
                 if (idx == suggestionsTabIndex) {
@@ -248,7 +248,7 @@ public final class DdlAssistantDialog {
                 panel.add(buildExistingColumnsPanel(), BorderLayout.NORTH);
             }
 
-            String[] headers = { "Nome", "Tipo", "Tamanho", "Nulo", "PK", "AI", "Default", "Comentario" };
+            String[] headers = { "Nome", "Tipo", "Tamanho", "Nulo", "PK", "AI", "Default", "Comentário" };
             columnsModel = new DefaultTableModel(headers, 0) {
                 private static final long serialVersionUID = 1L;
 
@@ -315,7 +315,7 @@ public final class DdlAssistantDialog {
          */
         private JComponent buildExistingColumnsPanel() {
             String[] existingHeaders = { "Coluna", "Tipo", "Tamanho", "Nulo", "Chave", "Extra", "Default",
-                    "Comentario", "Remover" };
+                    "Comentário", "Remover" };
             existingColumnsModel = new DefaultTableModel(existingHeaders, 0) {
                 private static final long serialVersionUID = 1L;
 
@@ -383,7 +383,7 @@ public final class DdlAssistantDialog {
             JButton duplicateRow = new JButton("Duplicar");
             duplicateRow.setToolTipText(
                     "Copia a linha selecionada (aqui ou em \"Colunas atuais\") como uma coluna nova — "
-                            + "so o Nome fica em branco, pronto para editar.");
+                            + "só o Nome fica em branco, pronto para editar.");
             duplicateRow.addActionListener(a -> {
                 stopEditing(table);
                 if (table.getSelectedRow() >= 0) {
@@ -540,7 +540,7 @@ public final class DdlAssistantDialog {
             }
             JOptionPane.showMessageDialog(dialog,
                     added > 0 ? added + " chave(s) estrangeira(s) sugerida(s) — confira e ajuste antes de executar."
-                            : "Nenhuma coluna \"*_id\" nova encontrada para sugerir (ou todas ja tem FK).",
+                            : "Nenhuma coluna \"*_id\" nova encontrada para sugerir (ou todas já tem FK).",
                     "Sugestao de chaves estrangeiras", JOptionPane.INFORMATION_MESSAGE);
         }
 
@@ -577,7 +577,7 @@ public final class DdlAssistantDialog {
                 // proposito: removê-lo exige DROP PRIMARY KEY (sintaxe/risco
                 // diferentes de um DROP INDEX comum) — mesmo criterio ja usado
                 // para nao oferecer PK/AI em colunas novas no modo alterar.
-                String[] existingHeaders = { "Nome", "Coluna(s)", "Unico", "Remover" };
+                String[] existingHeaders = { "Nome", "Coluna(s)", "Único", "Remover" };
                 existingIndexModel = new DefaultTableModel(existingHeaders, 0) {
                     private static final long serialVersionUID = 1L;
 
@@ -608,7 +608,7 @@ public final class DdlAssistantDialog {
                 north = existingWrap;
             }
 
-            String[] headers = { "Nome (opcional)", "Coluna(s)", "Unico" };
+            String[] headers = { "Nome (opcional)", "Coluna(s)", "Único" };
             indexModel = new DefaultTableModel(headers, 0) {
                 private static final long serialVersionUID = 1L;
 
@@ -620,9 +620,9 @@ public final class DdlAssistantDialog {
             JTable table = MetadataTableStyle.createStyledTable(indexModel);
             table.putClientProperty("terminateEditOnFocusLost", Boolean.TRUE);
 
-            JButton addRow = new JButton("+ Indice");
+            JButton addRow = new JButton("+ Índice");
             addRow.addActionListener(a -> indexModel.addRow(new Object[] { "", "", Boolean.FALSE }));
-            JButton removeRow = new JButton("- Indice");
+            JButton removeRow = new JButton("- Índice");
             removeRow.addActionListener(a -> {
                 stopEditing(table);
                 int[] rows = table.getSelectedRows();
@@ -630,7 +630,7 @@ public final class DdlAssistantDialog {
                     indexModel.removeRow(rows[i]);
                 }
             });
-            JButton suggest = new JButton("Sugerir indices para as FKs");
+            JButton suggest = new JButton("Sugerir índices para as FKs");
             suggest.addActionListener(a -> {
                 stopEditing(table);
                 suggestIndexesForForeignKeys();
@@ -645,7 +645,7 @@ public final class DdlAssistantDialog {
 
             JScrollPane scroll = new JScrollPane(table);
             JPanel newWrap = new JPanel(new BorderLayout(0, 4));
-            newWrap.add(new JLabel(alterMode ? "Indices novos a adicionar:" : "Indices:"), BorderLayout.NORTH);
+            newWrap.add(new JLabel(alterMode ? "Índices novos a adicionar:" : "Indices:"), BorderLayout.NORTH);
             newWrap.add(scroll, BorderLayout.CENTER);
             newWrap.add(buttons, BorderLayout.SOUTH);
             if (north != null) {
@@ -672,8 +672,8 @@ public final class DdlAssistantDialog {
             }
             if (added == 0) {
                 JOptionPane.showMessageDialog(dialog,
-                        "Todas as FKs ja tem um indice equivalente (ou nao ha FK definida ainda).",
-                        "Sugestao de indices", JOptionPane.INFORMATION_MESSAGE);
+                        "Todas as FKs já tem um índice equivalente (ou não ha FK definida ainda).",
+                        "Sugestao de índices", JOptionPane.INFORMATION_MESSAGE);
             }
         }
 
@@ -705,9 +705,9 @@ public final class DdlAssistantDialog {
             List<String> suggestions = NormalizationAdvisor.analyze(tableName, allColumns, fks, idxs);
             if (suggestions.isEmpty()) {
                 suggestionsArea.setText(
-                        "Nenhum ponto chamou atencao nas regras automaticas — isso NAO substitui revisao "
-                                + "humana, so cobre os casos mais comuns (chave primaria ausente, tipos de dado, "
-                                + "grupos repetitivos, dependencias parcial/transitiva e indices de FK).");
+                        "Nenhum ponto chamou atenção nas regras automáticas — isso NÃO substitui revisão "
+                                + "humana, só cobre os casos mais comuns (chave primaria ausente, tipos de dado, "
+                                + "grupos repetitivos, dependências parcial/transitiva e índices de FK).");
             } else {
                 StringBuilder sb = new StringBuilder();
                 for (String s : suggestions) {
@@ -730,7 +730,7 @@ public final class DdlAssistantDialog {
             previewArea = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
             previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
-            JButton refresh = new JButton("Atualizar pre-visualizacao");
+            JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
             copy.addActionListener(a -> {
@@ -815,17 +815,17 @@ public final class DdlAssistantDialog {
                 boolean onlyModified = collectDroppedColumns().isEmpty() && collectDroppedForeignKeys().isEmpty()
                         && collectDroppedIndexes().isEmpty();
                 String message = onlyModified
-                        ? "Esta alteracao vai MODIFICAR coluna(s) existentes da tabela \"" + alterTableName
-                                + "\" (tipo, tamanho, nulo ou default) — dependendo da mudanca, dados existentes "
-                                + "podem ser truncados ou rejeitados, e a operacao nao pode ser desfeita."
-                        : "Esta alteracao vai REMOVER e/ou MODIFICAR permanentemente coluna(s), chave(s) "
-                                + "estrangeira(s) e/ou indice(s) existentes da tabela \"" + alterTableName
-                                + "\" — dados dessas colunas podem ser perdidos ou truncados, e a operacao nao "
+                        ? "Esta alteração vai MODIFICAR coluna(s) existentes da tabela \"" + alterTableName
+                                + "\" (tipo, tamanho, nulo ou default) — dependendo da mudança, dados existentes "
+                                + "podem ser truncados ou rejeitados, e a operação não pode ser desfeita."
+                        : "Esta alteração vai REMOVER e/ou MODIFICAR permanentemente coluna(s), chave(s) "
+                                + "estrangeira(s) e/ou índice(s) existentes da tabela \"" + alterTableName
+                                + "\" — dados dessas colunas podem ser perdidos ou truncados, e a operação não "
                                 + "pode ser desfeita.";
                 int choice = JOptionPane.showConfirmDialog(dialog,
-                        message + "\n\nConfira a aba \"DDL (pre-visualizacao)\" antes, se ainda nao conferiu. "
+                        message + "\n\nConfira a aba \"DDL (pré-visualização)\" antes, se ainda não conferiu. "
                                 + "Continuar mesmo assim?",
-                        "Confirmar alteracao", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
+                        "Confirmar alteração", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (choice != JOptionPane.YES_OPTION) {
                     return;
                 }
@@ -913,11 +913,11 @@ public final class DdlAssistantDialog {
                     return columns;
                 }
                 if (!SqlIdentifiers.isValid(name)) {
-                    erros.add("Nome de coluna invalido: \"" + name + "\".");
+                    erros.add("Nome de coluna inválido: \"" + name + "\".");
                     return columns;
                 }
                 if (!seen.add(name.toLowerCase(Locale.ROOT))) {
-                    erros.add("Coluna repetida (ou ja existente na tabela): \"" + name + "\".");
+                    erros.add("Coluna repetida (ou já existente na tabela): \"" + name + "\".");
                     return columns;
                 }
                 columns.add(new NewColumnSpec(name, type.isEmpty() ? "VARCHAR" : type, length, nullable, pk, ai, def,

@@ -88,6 +88,15 @@ public final class ColumnHeaderRenderer implements TableCellRenderer {
     /** Indice de MODELO da coluna marcada pela busca (ver {@link ResultGrid#highlightSelectedColumn}), ou -1 se nenhuma. */
     private int highlightModelColumn = -1;
 
+    /**
+     * Coluna (indice de MODELO) sob o mouse agora, ou -1. Funil e setas so
+     * sao DESENHADOS nela (ou numa coluna com ordenacao/filtro ativo): antes
+     * apareciam em todas as colunas o tempo todo, um ruido visual em cada
+     * cabecalho. As zonas de clique continuam do mesmo tamanho — e para
+     * clicar o mouse ja esta em cima, entao os icones ja estao visiveis.
+     */
+    private int hoverModelColumn = -1;
+
     ColumnHeaderRenderer(ColumnSorter sorter) {
         this.sorter = sorter;
 
@@ -136,8 +145,28 @@ public final class ColumnHeaderRenderer implements TableCellRenderer {
         nameLabel.setFont(table.getTableHeader().getFont().deriveFont(Font.BOLD));
 
         int modelColumn = table.getColumnModel().getColumn(viewColumn).getModelIndex();
+        boolean showControls = modelColumn == hoverModelColumn
+                || sorter.orderOf(modelColumn) != SortOrder.UNSORTED
+                || filterActiveSource.isActive(modelColumn);
         applySortIndicator(modelColumn);
         applyFilterIndicator(modelColumn);
+        if (!showControls) {
+            upArrow.setIcon(null);
+            downArrow.setIcon(null);
+            filterIcon.setIcon(null);
+        } else if (modelColumn != hoverModelColumn) {
+            // Coluna ordenada/filtrada fora do hover: so o indicador ATIVO
+            // aparece (ex.: so a seta da direcao atual), sem os inativos.
+            if (sorter.orderOf(modelColumn) != SortOrder.ASCENDING) {
+                upArrow.setIcon(null);
+            }
+            if (sorter.orderOf(modelColumn) != SortOrder.DESCENDING) {
+                downArrow.setIcon(null);
+            }
+            if (!filterActiveSource.isActive(modelColumn)) {
+                filterIcon.setIcon(null);
+            }
+        }
 
         boolean highlighted = highlightModelColumn >= 0 && modelColumn == highlightModelColumn;
         panel.setBackground(highlighted ? GridTheme.HEADER_HIGHLIGHT_BACKGROUND : GridTheme.HEADER_BACKGROUND);
@@ -161,6 +190,15 @@ public final class ColumnHeaderRenderer implements TableCellRenderer {
      */
     void setHighlight(int modelColumn) {
         this.highlightModelColumn = modelColumn;
+    }
+
+    /** Atualiza a coluna sob o mouse; {@code true} se mudou (quem chama repinta o cabecalho). */
+    boolean setHoverColumn(int modelColumn) {
+        if (hoverModelColumn == modelColumn) {
+            return false;
+        }
+        hoverModelColumn = modelColumn;
+        return true;
     }
 
     /** Indice de MODELO da coluna atualmente marcada, ou {@code -1} se nenhuma — ver {@link ResultGrid#installColumnHighlightClearOnClick}. */

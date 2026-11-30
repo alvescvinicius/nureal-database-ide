@@ -123,10 +123,10 @@ public final class EnvironmentColorsDialog {
             rows.add(swatches, gc);
         }
 
-        JLabel hint = new JLabel("A cor aparece no selo da conexao, na aba e na pilula da barra superior.");
+        JLabel hint = new JLabel("A cor aparece no selo da conexão, na aba e na pilula da barra superior.");
         hint.setForeground(GridTheme.MUTED_TEXT);
 
-        JButton reset = new JButton("Restaurar padrao");
+        JButton reset = new JButton("Restaurar padrão");
         reset.addActionListener(e -> {
             for (Environment env : Environment.values()) {
                 chosen.put(env, env.defaultColor());

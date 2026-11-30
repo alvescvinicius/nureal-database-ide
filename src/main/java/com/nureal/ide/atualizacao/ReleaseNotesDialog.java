@@ -51,7 +51,7 @@ public final class ReleaseNotesDialog {
         dialog.add(title, BorderLayout.NORTH);
 
         JTextArea body = new JTextArea(release.body() == null || release.body().isBlank()
-                ? "(este release nao tem notas escritas)" : release.body());
+                ? "(este release não tem notas escritas)" : release.body());
         body.setEditable(false);
         body.setLineWrap(true);
         body.setWrapStyleWord(true);
@@ -91,12 +91,12 @@ public final class ReleaseNotesDialog {
                 Desktop.getDesktop().browse(URI.create(url));
             } else {
                 JOptionPane.showMessageDialog(DialogUtil.owner(parent),
-                        "Nao foi possivel abrir o navegador automaticamente. Link: " + url,
+                        "Não foi possível abrir o navegador automaticamente. Link: " + url,
                         "Abrir no GitHub", JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (Exception ex) {
             JOptionPane.showMessageDialog(DialogUtil.owner(parent),
-                    "Nao foi possivel abrir o navegador: " + ex.getMessage(),
+                    "Não foi possível abrir o navegador: " + ex.getMessage(),
                     "Abrir no GitHub", JOptionPane.WARNING_MESSAGE);
         }
     }

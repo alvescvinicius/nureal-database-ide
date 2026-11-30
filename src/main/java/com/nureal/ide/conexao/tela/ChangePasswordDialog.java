@@ -163,7 +163,7 @@ public final class ChangePasswordDialog {
             return "Digite a nova senha.";
         }
         if (!Arrays.equals(newPassword, confirmation)) {
-            return "A confirmacao nao confere com a nova senha.";
+            return "A confirmação não confere com a nova senha.";
         }
         return null;
     }

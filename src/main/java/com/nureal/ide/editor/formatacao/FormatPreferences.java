@@ -130,7 +130,7 @@ public class FormatPreferences {
             Files.createDirectories(parent);
         }
         StringBuilder sb = new StringBuilder();
-        sb.append("# Nureal Database IDE - formatacao de SQL e fonte do editor\n\n");
+        sb.append("# Nureal Database IDE - formatação de SQL e fonte do editor\n\n");
         sb.append("style=").append(state.style().name()).append('\n');
         sb.append("keywordCase=").append(state.keywordCase().name()).append('\n');
         sb.append("indentWidth=").append(state.indentWidth()).append('\n');
@@ -143,7 +143,7 @@ public class FormatPreferences {
         try {
             return SqlFormatter.KeywordCase.valueOf(s.trim());
         } catch (Exception ex) {
-            AppLogger.fine("Caixa de palavras-chave invalida no arquivo de preferencias: " + s, ex);
+            AppLogger.fine("Caixa de palavras-chave inválida no arquivo de preferências: " + s, ex);
             return SqlFormatter.KeywordCase.UPPER;
         }
     }
@@ -160,7 +160,7 @@ public class FormatPreferences {
         try {
             return SqlFormatter.Style.valueOf(s.trim());
         } catch (Exception ex) {
-            AppLogger.fine("Valor de estilo de formatacao invalido no arquivo de preferencias: " + s, ex);
+            AppLogger.fine("Valor de estilo de formatação inválido no arquivo de preferências: " + s, ex);
             return DEFAULT_STYLE;
         }
     }

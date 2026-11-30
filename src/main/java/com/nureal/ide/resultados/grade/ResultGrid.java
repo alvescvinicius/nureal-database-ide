@@ -14,6 +14,8 @@ import com.nureal.ide.resultados.filtros.ColumnValueFilter;
 import com.nureal.ide.resultados.filtros.SmartCellFilter;
 import com.nureal.ide.compartilhado.designsystem.Typography;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
+import com.nureal.ide.compartilhado.designsystem.IconType;
+import com.nureal.ide.compartilhado.designsystem.Icons;
 
 import com.nureal.ide.conexao.ConexaoAtivaPort;
 import com.nureal.ide.compartilhado.designsystem.NSearchField;
@@ -74,6 +76,9 @@ public final class ResultGrid extends JPanel {
     private final ColumnValueFilter columnValueFilter = new ColumnValueFilter();
     /** Exposto via {@link #scrollPane()} pra quem precisar reagir a rolagem (ver {@code ResultsAreaController}, carregamento automatico de mais linhas). */
     private JScrollPane scrollPane;
+    /** Numeracao de linhas (ver {@link RowNumberGutter}) — guardada para {@link #dispose()} solta-la do modelo. */
+    private javax.swing.JList<String> rowGutter;
+    private boolean disposed;
     /** Alterna grade <-> {@link ResultRecordView} — ver {@link #toggleRecordView}. */
     private JPanel centerCards;
     private ResultRecordView recordView;
@@ -82,9 +87,9 @@ public final class ResultGrid extends JPanel {
     private final ColumnSorter sorter;
     private final String fingerprint;
     private final JComboBox<String> filterColumnBox = new JComboBox<>();
-    private final NSearchField filterField = new NSearchField("Filtrar...  (ex: >= 2026-06-01)");
+    private final NSearchField filterField = new NSearchField("Filtrar linhas…  (ex: >= 2026-06-01)");
     /** Campo curto e independente do filtro de valores: so navega ate a coluna, nunca restringe linhas (ver {@link #searchColumn}). */
-    private final NSearchField columnSearchField = new NSearchField("Buscar coluna...");
+    private final NSearchField columnSearchField = new NSearchField("Buscar coluna…");
     private final GridEditController editController;
     private final ColumnHeaderRenderer headerRenderer;
     private final SelectionManager selection;
@@ -318,6 +323,7 @@ public final class ResultGrid extends JPanel {
 
         JScrollPane scroll = new JScrollPane(table);
         javax.swing.JList<String> rowGutter = RowNumberGutter.build(table, model, selection);
+        this.rowGutter = rowGutter;
         ResultContextMenu.installOnRowGutter(rowGutter, table, sorter, metadataSource, filterController, exportExcel,
                 selection, relationalExport);
         scroll.setRowHeaderView(rowGutter);
@@ -445,6 +451,30 @@ public final class ResultGrid extends JPanel {
 
     public GridEditController editController() {
         return editController;
+    }
+
+    /**
+     * Solta esta grade do {@link ResultTableModel} — o modelo pertence ao
+     * RESULTADO (sobrevive a grade: zoom, tema, aba fechada com cursor ainda
+     * em uso) e cada grade pendura nele tres ouvintes: a propria
+     * {@link JTable}, a numeracao de linhas e o {@link GridEditController}.
+     * Sem isto, toda grade descartada continuava presa ao modelo — vazamento
+     * de memoria que crescia ao longo do dia e deixava cada pagina carregada
+     * mais lenta (o modelo avisava TODAS as tabelas antigas, cada uma
+     * reordenando/refiltrando linhas que ninguem via). Idempotente.
+     */
+    public void dispose() {
+        if (disposed) {
+            return;
+        }
+        disposed = true;
+        if (table.isEditing() && table.getCellEditor() != null) {
+            table.getCellEditor().cancelCellEditing();
+        }
+        model.removeTableModelListener(table);
+        RowNumberGutter.detach(rowGutter, model);
+        editController.detach();
+        javax.swing.ToolTipManager.sharedInstance().unregisterComponent(table);
     }
 
     /**
@@ -705,25 +735,26 @@ public final class ResultGrid extends JPanel {
 
     private static void applyHeaderHeight(JTableHeader header, IntUnaryOperator scale) {
         Dimension d = header.getPreferredSize();
-        d.height = Math.max(d.height, scale.applyAsInt(30));
+        // Compacto: cabecalho mais baixo (ver Density) — continua acima da altura da fonte.
+        d.height = Math.max(d.height, scale.applyAsInt(com.nureal.ide.compartilhado.designsystem.Density.pick(30, 24)));
         header.setPreferredSize(d);
     }
 
     // ---------- Filtro ----------
 
     private JComponent buildFilterBar(ResultTableModel model) {
-        filterColumnBox.addItem("Todas as colunas");
+        filterColumnBox.addItem("em todas as colunas");
         for (int c = 0; c < model.getColumnCount(); c++) {
             filterColumnBox.addItem(model.getColumnName(c));
         }
         filterField.setColumns(20);
         filterField.setToolTipText("<html>Filtro inteligente:<br>"
-                + "&bull; texto: <b>contem</b> (ex: silva)<br>"
+                + "&bull; texto: <b>contém</b> (ex: silva)<br>"
                 + "&bull; operadores: <b>&gt;= &lt;= &gt; &lt; = &lt;&gt;</b> (ex: &gt;= 2026-06-01, &gt; 100)<br>"
                 + "&bull; intervalo: <b>a..b</b> (ex: 2026-01-01..2026-06-30)<br>"
                 + "&bull; prefixo/sufixo: <b>^abc</b> / <b>abc$</b><br>"
                 + "&bull; <b>NULL</b> / <b>NOT NULL</b><br>"
-                + "Entende data e numero mesmo em colunas de texto.</html>");
+                + "Entende data e número mesmo em colunas de texto.</html>");
 
         Runnable apply = this::applyFilters;
         // Debounce: reaplicar o filtro a CADA tecla digitada re-varre o
@@ -750,17 +781,23 @@ public final class ResultGrid extends JPanel {
         // digitado e rola/realca o cabecalho dela — pedido explicito do
         // usuario para tabelas com muitas colunas.
         columnSearchField.setColumns(10);
-        columnSearchField.setToolTipText("Digite parte do nome da coluna: a grade rola ate ela e destaca o cabecalho.");
+        columnSearchField.setToolTipText("Digite parte do nome da coluna: a grade rola até ela e destaca o cabecalho.");
         columnSearchField.onTextChange(this::searchColumn);
 
-        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT, 6, 3));
-        JLabel columnLabel = new JLabel("Coluna:");
-        bar.add(columnLabel);
+        // Compacto (ver Density): sem respiro vertical em volta dos campos —
+        // esta barra fica em cima de TODA grade de resultado.
+        JPanel bar = new JPanel(new FlowLayout(FlowLayout.LEFT,
+                com.nureal.ide.compartilhado.designsystem.Density.pick(6, 4),
+                com.nureal.ide.compartilhado.designsystem.Density.pick(4, 1)));
+        // Sem os rotulos "Coluna:"/"Filtro:" (cara de formulario): cada campo
+        // diz o que faz pelo icone e pelo texto de exemplo dentro dele, e um
+        // separador fino divide "achar coluna" de "filtrar linhas".
         bar.add(columnSearchField);
-        JLabel label = new JLabel("Filtro:");
-        bar.add(label);
-        bar.add(filterColumnBox);
+        javax.swing.JSeparator groupSeparator = new javax.swing.JSeparator(javax.swing.SwingConstants.VERTICAL);
+        groupSeparator.setPreferredSize(new Dimension(1, 20));
+        bar.add(groupSeparator);
         bar.add(filterField);
+        bar.add(filterColumnBox);
 
         // "Ver como registro" (ResultRecordView) — pedido explicito do
         // usuario: mostrar a grade "na vertical tambem", uma linha por vez.
@@ -786,8 +823,11 @@ public final class ResultGrid extends JPanel {
             bar.setOpaque(true);
             bar.setBackground(GridTheme.HEADER_BACKGROUND);
             bar.setBorder(javax.swing.BorderFactory.createMatteBorder(0, 0, 1, 0, GridTheme.HEADER_BORDER));
-            Typography.tertiary(columnLabel);
-            Typography.tertiary(label);
+            columnSearchField.putClientProperty("JTextField.leadingIcon",
+                    Icons.get(IconType.SEARCH, 13, GridTheme.MUTED_TEXT));
+            filterField.putClientProperty("JTextField.leadingIcon",
+                    Icons.get(IconType.FILTER, 13, GridTheme.MUTED_TEXT));
+            groupSeparator.setForeground(GridTheme.HEADER_BORDER);
         };
         filterBarChromeRefresh.run();
         return bar;

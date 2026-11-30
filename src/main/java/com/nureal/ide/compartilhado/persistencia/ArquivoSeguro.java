@@ -130,7 +130,7 @@ public final class ArquivoSeguro {
             AppLogger.warning("Copia de seguranca preservada: " + copy, null);
             return copy;
         } catch (IOException ex) {
-            AppLogger.warning("Nao foi possivel preservar uma copia de " + file, ex);
+            AppLogger.warning("Não foi possível preservar uma copia de " + file, ex);
             return null;
         }
     }
@@ -154,7 +154,7 @@ public final class ArquivoSeguro {
                 Files.deleteIfExists(tmp);
             }
         } catch (IOException ex) {
-            AppLogger.fine("Nao foi possivel atualizar o backup de " + file, ex);
+            AppLogger.fine("Não foi possível atualizar o backup de " + file, ex);
         }
     }
 
