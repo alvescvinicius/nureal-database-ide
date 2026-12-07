@@ -48,7 +48,7 @@ public final class NEmptyState extends JPanel {
         iconLabel.setAlignmentX(CENTER_ALIGNMENT);
 
         titleLabel = Typography.selfStyling(title, label -> {
-            label.setFont(label.getFont().deriveFont(13f));
+            label.setFont(Typography.tamanho(label.getFont(), Typography.CORPO));
             Typography.primary(label);
         });
         titleLabel.setAlignmentX(CENTER_ALIGNMENT);

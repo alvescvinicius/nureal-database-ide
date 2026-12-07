@@ -1,5 +1,7 @@
 package com.nureal.ide.execucao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -235,7 +237,7 @@ public final class ExplainDialog {
             try {
                 root = JsonParser.parse(explainJson);
             } catch (Exception ex) {
-                JOptionPane.showMessageDialog(owner, "Não foi possível interpretar o plano (JSON inválido):\n"
+                Avisos.mensagem(owner, "Não foi possível interpretar o plano (JSON inválido):\n"
                         + ex.getMessage(), "Plano de execução", JOptionPane.ERROR_MESSAGE);
                 return;
             }
@@ -344,7 +346,7 @@ public final class ExplainDialog {
             area.setLineWrap(false);
             JScrollPane scroll = new JScrollPane(area);
             scroll.setPreferredSize(new Dimension(760, 480));
-            JOptionPane.showMessageDialog(dialog, scroll, "EXPLAIN FORMAT=JSON — bruto",
+            Avisos.mensagem(dialog, scroll, "EXPLAIN FORMAT=JSON — bruto",
                     JOptionPane.PLAIN_MESSAGE);
         }
 

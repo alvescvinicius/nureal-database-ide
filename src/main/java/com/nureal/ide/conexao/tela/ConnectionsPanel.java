@@ -1,5 +1,9 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.designsystem.Typography;
+
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.log.AppLogger;
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.janela.MainWindow;
@@ -108,7 +112,7 @@ public class ConnectionsPanel extends JPanel {
         this.driverRegistry = driverRegistry;
         this.connectAction = connectAction;
         this.disconnectAction = disconnectAction;
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
 
         add(buildHeader(), BorderLayout.NORTH);
         add(buildList(), BorderLayout.CENTER);
@@ -398,7 +402,7 @@ public class ConnectionsPanel extends JPanel {
             // Centraliza na JANELA (nao neste painel, que fica na lateral) —
             // ver DialogUtil.
             AppLogger.warning("Falha ao ler as conexões salvas", e);
-            JOptionPane.showMessageDialog(dialogOwner(),
+            Avisos.mensagem(dialogOwner(),
                     "Não foi possível ler as conexões:\n" + e.getMessage()
                             + "\n\nNada foi apagado: o arquivo atual será preservado com outro nome"
                             + "\nna pasta ~/.nureal-ide antes de qualquer conexão nova ser gravada.",
@@ -491,7 +495,7 @@ public class ConnectionsPanel extends JPanel {
         try {
             store.save(all);
         } catch (IOException e) {
-            JOptionPane.showMessageDialog(dialogOwner(),
+            Avisos.mensagem(dialogOwner(),
                     "Não foi possível salvar as conexões:\n" + e.getMessage(),
                     "Conexões", JOptionPane.ERROR_MESSAGE);
         }
@@ -689,7 +693,7 @@ public class ConnectionsPanel extends JPanel {
         // parecer igualmente alarmantes (inconsistencia encontrada numa
         // auditoria pedida pelo usuario: excluir uma conexao parecia mais
         // "neutro" que excluir um objeto do banco).
-        int ok = JOptionPane.showConfirmDialog(dialogOwner(),
+        int ok = Avisos.confirmar(dialogOwner(),
                 "Excluir a conexão \"" + p.name() + "\"?",
                 "Excluir conexão", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok == JOptionPane.YES_OPTION) {
@@ -822,7 +826,7 @@ public class ConnectionsPanel extends JPanel {
             textStack.setLayout(new BoxLayout(textStack, BoxLayout.Y_AXIS));
             nameLabel.setAlignmentX(LEFT_ALIGNMENT);
             subLabel.setAlignmentX(LEFT_ALIGNMENT);
-            subLabel.setFont(subLabel.getFont().deriveFont(10f));
+            subLabel.setFont(Typography.tamanho(subLabel.getFont(), Typography.MINI));
             textStack.add(nameLabel);
             textStack.add(subLabel);
 
@@ -873,7 +877,7 @@ public class ConnectionsPanel extends JPanel {
                 // Mesmo ambar de MainWindow#setConnectingState.
                 dotColor = GridTheme.HEADER_HIGHLIGHT_BORDER;
             } else {
-                dotColor = new Color(0xC4C9D1);
+                dotColor = GridTheme.STATUS_DISCONNECTED;
             }
             dot.setIcon(statusDot(dotColor));
             Buttons.bindThemedIcon(dbIcon, IconType.DATABASE, 14, () -> GridTheme.MUTED_TEXT);

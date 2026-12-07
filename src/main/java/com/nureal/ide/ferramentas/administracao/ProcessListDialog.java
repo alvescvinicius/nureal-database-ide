@@ -1,5 +1,7 @@
 package com.nureal.ide.ferramentas.administracao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.ferramentas.assistenteddl.DdlAssistantDialog;
@@ -162,7 +164,7 @@ public final class ProcessListDialog {
                 if (seq != refreshSeq) {
                     return;
                 }
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         "Falha ao listar sessoes (a conexão pode não ter privilégio PROCESS):\n" + ex.getMessage(),
                         "Sessoes ativas", JOptionPane.ERROR_MESSAGE);
             });
@@ -171,7 +173,7 @@ public final class ProcessListDialog {
         private void onKill() {
             int viewRow = table.getSelectedRow();
             if (viewRow < 0) {
-                JOptionPane.showMessageDialog(dialog, "Selecione uma sessão na lista.", "Sessoes ativas",
+                Avisos.mensagem(dialog, "Selecione uma sessão na lista.", "Sessoes ativas",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -183,7 +185,7 @@ public final class ProcessListDialog {
             } catch (NumberFormatException ex) {
                 return;
             }
-            int confirm = JOptionPane.showConfirmDialog(dialog,
+            int confirm = Avisos.confirmar(dialog,
                     "Encerrar a sessão " + id + "? Qualquer instrução em andamento nela será interrompida (rollback).",
                     "Sessoes ativas", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (confirm != JOptionPane.YES_OPTION) {
@@ -191,10 +193,10 @@ public final class ProcessListDialog {
             }
             String sql = dialect.killStatement(id);
             runner.run(List.of(sql), () -> {
-                JOptionPane.showMessageDialog(dialog, "Sessão " + id + " encerrada.", "Sessoes ativas",
+                Avisos.mensagem(dialog, "Sessão " + id + " encerrada.", "Sessoes ativas",
                         JOptionPane.INFORMATION_MESSAGE);
                 refresh();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao encerrar a sessão:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao encerrar a sessão:\n" + ex.getMessage(),
                     "Sessoes ativas", JOptionPane.ERROR_MESSAGE));
         }
     }

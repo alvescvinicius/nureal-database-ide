@@ -199,6 +199,14 @@ public final class ThemeManager {
 
     // ---------- Editor SQL e superficies pintadas a mao ----------
 
+    /**
+     * "Claro padrao": superficie de conteudo e texto SEM branco/preto puros
+     * (pedido do usuario: o claro agredia a vista) — mesmos valores do
+     * {@code FlatLaf.properties} ([light]) e de {@link GridTheme}.
+     */
+    private static final Color LIGHT_SURFACE = new Color(0xF3F4F6);
+    private static final Color LIGHT_TEXT = new Color(0x2F343A);
+
     private static AppTheme.Palette palette() {
         return current.palette();
     }
@@ -209,23 +217,23 @@ public final class ThemeManager {
 
     public static Color editorBackground() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.editor()) : (dark() ? new Color(0x1E1E1E) : Color.WHITE);
+        return p != null ? c(p.editor()) : (dark() ? new Color(0x1E1E1E) : LIGHT_SURFACE);
     }
 
     public static Color editorForeground() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.foreground()) : (dark() ? new Color(0xD4D4D4) : Color.BLACK);
+        return p != null ? c(p.foreground()) : (dark() ? new Color(0xD4D4D4) : LIGHT_TEXT);
     }
 
     /** Faixas de apoio do editor e da grade (gutter, trilha de navegacao, barra de filtro). */
     public static Color chromeBackground() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.gutterBackground()) : (dark() ? new Color(0x1A1B1E) : new Color(0xECEEF1));
+        return p != null ? c(p.gutterBackground()) : (dark() ? new Color(0x1A1B1E) : new Color(0xE8EAED));
     }
 
     public static Color gutterBorder() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.border()) : (dark() ? new Color(0x33363A) : new Color(0xEBEDEF));
+        return p != null ? c(p.border()) : (dark() ? new Color(0x33363A) : new Color(0xDADDE1));
     }
 
     public static Color lineNumberForeground() {
@@ -235,7 +243,7 @@ public final class ThemeManager {
 
     public static Color editorSelection() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.editorSelection()) : (dark() ? new Color(0x264F78) : new Color(0xADD6FF));
+        return p != null ? c(p.editorSelection()) : (dark() ? new Color(0x264F78) : new Color(0xC9D9EA));
     }
 
     public static Color currentLine() {
@@ -244,12 +252,12 @@ public final class ThemeManager {
 
     public static Color syntaxComment() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.comment()) : (dark() ? new Color(0x7F848E) : new Color(0x8A9199));
+        return p != null ? c(p.comment()) : (dark() ? new Color(0x7F848E) : new Color(0x7D858E));
     }
 
     public static Color syntaxFunction() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.function()) : (dark() ? new Color(0xDCDCAA) : new Color(0x827717));
+        return p != null ? c(p.function()) : (dark() ? new Color(0xDCDCAA) : new Color(0x6E651A));
     }
 
     public static Color syntaxIdentifier() {
@@ -258,18 +266,18 @@ public final class ThemeManager {
 
     public static Color syntaxVariable() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.variable()) : (dark() ? new Color(0x9CDCFE) : new Color(0x0060C0));
+        return p != null ? c(p.variable()) : (dark() ? new Color(0x9CDCFE) : new Color(0x2C5F96));
     }
 
     /** Fundo de cartoes flutuantes (ex.: "Executando..." sobre os resultados). */
     public static Color cardBackground() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.surface()) : (dark() ? new Color(0x2B2D30) : Color.WHITE);
+        return p != null ? c(p.surface()) : (dark() ? new Color(0x2B2D30) : LIGHT_SURFACE);
     }
 
     public static Color cardBorder() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.border()) : (dark() ? new Color(0x44484D) : new Color(0xEBEDEF));
+        return p != null ? c(p.border()) : (dark() ? new Color(0x44484D) : new Color(0xDADDE1));
     }
 
     /** Texto das categorias/caminho na arvore de objetos. */
@@ -281,7 +289,7 @@ public final class ThemeManager {
     /** Fundo da linha selecionada na arvore de objetos. */
     public static Color treeSelection() {
         AppTheme.Palette p = palette();
-        return p != null ? c(p.selection()) : (dark() ? new Color(0x3A3F47) : new Color(0xD8DCE3));
+        return p != null ? c(p.selection()) : (dark() ? new Color(0x3A3F47) : new Color(0xD3D8DF));
     }
 
     private static Color c(int rgb) {

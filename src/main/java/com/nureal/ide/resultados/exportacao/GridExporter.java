@@ -1,5 +1,7 @@
 package com.nureal.ide.resultados.exportacao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import javax.swing.SwingWorker;
@@ -90,7 +92,7 @@ public final class GridExporter {
                 } catch (Exception ex) {
                     Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
                     status.accept(" Erro ao exportar");
-                    JOptionPane.showMessageDialog(dialogParent, "Falha ao exportar: " + cause.getMessage(), "Exportar",
+                    Avisos.mensagem(dialogParent, "Falha ao exportar: " + cause.getMessage(), "Exportar",
                             JOptionPane.ERROR_MESSAGE);
                 }
             }

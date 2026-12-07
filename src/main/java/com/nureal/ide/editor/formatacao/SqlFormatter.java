@@ -38,9 +38,26 @@ import java.util.Set;
  *
  * Conteudo de strings, identificadores entre crases/aspas e comentarios e
  * preservado integralmente (nunca alteramos a caixa nem o conteudo). A
- * formatacao de quebra so acontece no nivel 0 de parenteses (exceto dentro
- * de chamadas JSON marcadas para quebra); dentro de outros parenteses
- * (funcoes, listas IN, subconsultas) o conteudo fica em linha.
+ * formatacao de quebra acontece no nivel 0 de parenteses (exceto dentro de
+ * chamadas JSON marcadas para quebra) e em SUBCONSULTAS — {@code (SELECT ...)}
+ * e {@code (WITH ...)} em FROM/JOIN, IN, EXISTS, CTEs etc. sao formatadas
+ * recursivamente com o MESMO estilo escolhido (antes ficavam numa linha so):
+ * nos estilos RIVER/ALIGNED a subconsulta comeca logo apos o "(" e as
+ * linhas seguintes alinham nessa coluna (estilo PL/SQL Developer/Toad); nos
+ * demais vira um bloco indentado entre "(" e ")" (estilo DataGrip/DBeaver).
+ * Subconsultas curtas (ate {@link #INLINE_SUBQUERY_MAX} caracteres) e o
+ * estilo COMPACT continuam em linha. Dentro de funcoes e listas IN de
+ * valores o conteudo fica em linha.
+ *
+ * Expressoes {@code CASE ... END} (em qualquer lugar: lista do SELECT, dentro
+ * de {@code SUM(...)}, WHERE, ORDER BY, aninhadas umas nas outras) tambem
+ * seguem o estilo: as de um so WHEN e curtas ficam em linha; as de varios
+ * WHEN, longas, ou com CASE/subconsulta dentro, viram bloco — nos estilos RIVER/ALIGNED o 1o WHEN fica na linha do
+ * CASE e os seguintes alinham embaixo dele (estilo PL/SQL Developer); nos
+ * demais, WHEN/ELSE indentados embaixo do CASE. END sempre alinhado ao CASE;
+ * THEN desce para a linha de baixo quando a condicao ocupa varias linhas ou a
+ * linha passaria de {@link #MAX_LINE}. Sinal de menos unario fica colado ao
+ * valor ({@code THEN -quantidade}).
  *
  * Alias de tabela (FROM/JOIN/UPDATE, com ou sem AS) e de coluna (AS, em
  * SELECT/RETURNING) tem a caixa normalizada pela REGRA DA MAIORIA: cada
@@ -61,6 +78,15 @@ public final class SqlFormatter {
     public enum Style { COMPACT, CLAUSES, STANDARD, COMMA_FIRST, ALIGNED, RIVER }
 
     public static final int DEFAULT_INDENT = 4;
+
+    /** Subconsulta que cabe em ate tantos caracteres numa linha fica em linha (ex.: {@code (SELECT MAX(id) FROM t)}). */
+    static final int INLINE_SUBQUERY_MAX = 50;
+
+    /** CASE de um so WHEN (sem CASE/subconsulta dentro) que cabe em ate tantos caracteres fica em linha. */
+    static final int INLINE_CASE_MAX = 60;
+
+    /** Largura de linha considerada "longa demais": CASE que passaria disso quebra em bloco, THEN desce de linha. */
+    static final int MAX_LINE = 120;
 
     private final KeywordCase keywordCase;
     private final Style style;
@@ -94,7 +120,7 @@ public final class SqlFormatter {
         tokens = normalizeAliasCase(tokens);
         // No COMPACT nada quebra linha — nem as chamadas JSON.
         Set<Integer> jsonBreaks = computeJsonBreakPositions(tokens, indentJson && style != Style.COMPACT);
-        return new Run(keywordCase, style, jsonBreaks, indentWidth).run(tokens);
+        return new Run(keywordCase, style, jsonBreaks, indentWidth, indentJson).run(tokens);
     }
 
     // ================= Tokenizer =================
@@ -261,6 +287,11 @@ public final class SqlFormatter {
     /** Funcoes JSON cujas chamadas com varios pares podem ser quebradas em linhas. */
     private static final Set<String> JSON_AGG_FUNCS = Set.of(
             "json_object", "json_array", "json_objectagg", "json_arrayagg");
+
+    /** Palavras depois das quais um +/- e sinal (unario), nao operacao. */
+    private static final Set<String> UNARY_AFTER_WORDS = Set.of(
+            "select", "where", "and", "or", "not", "then", "else", "when", "case", "return", "returning",
+            "between", "having", "on", "set", "values", "limit", "offset", "like", "in", "is", "by");
 
     /** Operadores que ficam "colados" ao que vem antes/depois (sem espaco), como "." */
     private static final Set<String> TIGHT_OPERATORS = Set.of("->>", "->");
@@ -564,12 +595,59 @@ public final class SqlFormatter {
 
     private enum Mode { NONE, SELECT, FROM, BYLIST, SET }
 
+    /** Texto em linhas com nocao de coluna — monta blocos (CASE) que depois sao encaixados na saida. */
+    private static final class Lines {
+        private final StringBuilder sb = new StringBuilder();
+
+        /** Acrescenta texto (pode ter varias linhas: as seguintes mantem o recuo relativo ao ponto de insercao). */
+        void append(String text) {
+            String[] parts = text.split("\n", -1);
+            int col = column();
+            sb.append(parts[0]);
+            for (int i = 1; i < parts.length; i++) {
+                sb.append('\n');
+                if (!parts[i].isEmpty()) {
+                    sb.append(" ".repeat(col)).append(parts[i]);
+                }
+            }
+        }
+
+        void newLine(int col) {
+            int end = sb.length();
+            while (end > 0 && sb.charAt(end - 1) == ' ') {
+                end--;
+            }
+            sb.setLength(end);
+            sb.append('\n').append(" ".repeat(Math.max(0, col)));
+        }
+
+        int column() {
+            return sb.length() - sb.lastIndexOf("\n") - 1;
+        }
+
+        int lineCount() {
+            int n = 1;
+            for (int i = 0; i < sb.length(); i++) {
+                if (sb.charAt(i) == '\n') {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        @Override
+        public String toString() {
+            return sb.toString();
+        }
+    }
+
     private static final class Run {
 
         private final KeywordCase keywordCase;
         private final Style style;
         private final Set<Integer> jsonBreakParens;
         private final int indent;
+        private final boolean indentJson;
         private final StringBuilder sb = new StringBuilder();
 
         private int depth = 0;
@@ -600,11 +678,12 @@ public final class SqlFormatter {
         private final Deque<Integer> jsonBaseIndents = new ArrayDeque<>();
         private boolean pendingJsonItem = false;
 
-        Run(KeywordCase keywordCase, Style style, Set<Integer> jsonBreakParens, int indent) {
+        Run(KeywordCase keywordCase, Style style, Set<Integer> jsonBreakParens, int indent, boolean indentJson) {
             this.keywordCase = keywordCase;
             this.style = style;
             this.jsonBreakParens = jsonBreakParens;
             this.indent = indent;
+            this.indentJson = indentJson;
         }
 
         /** Estilos em que cada item de lista (colunas, ORDER BY...) vai para sua propria linha. */
@@ -617,7 +696,20 @@ public final class SqlFormatter {
             return style == Style.RIVER || style == Style.ALIGNED;
         }
 
+        /** Tokens da execucao atual — para {@link #opensSubquery} olhar adiante. */
+        private List<Tok> toks = List.of();
+
+        private boolean opensSubquery(int parenIdx) {
+            if (parenIdx >= toks.size()) {
+                return false;
+            }
+            Tok n = nextSignificant(toks, parenIdx + 1);
+            return n != null && n.type() == T.WORD
+                    && (n.text().equalsIgnoreCase("select") || n.text().equalsIgnoreCase("with"));
+        }
+
         String run(List<Tok> toks) {
+            this.toks = toks;
             riverWidth = computeRiverWidth(toks);
             content = riverWidth + 1;
             int idx = 0;
@@ -640,10 +732,18 @@ public final class SqlFormatter {
                         place(t, t.text());
                         idx++;
                     }
-                    case WORD -> idx = handleWord(t, next, idx);
+                    case WORD -> {
+                        int after = tryCaseBlock(toks, idx);
+                        idx = (after > idx) ? after : handleWord(t, next, idx);
+                    }
                     case PUNCT -> {
-                        handlePunct(t, idx);
-                        idx++;
+                        int after = trySubquery(toks, idx);
+                        if (after > idx) {
+                            idx = after;
+                        } else {
+                            handlePunct(t, idx);
+                            idx++;
+                        }
                     }
                     default -> {
                         place(t, t.text());
@@ -652,6 +752,350 @@ public final class SqlFormatter {
                 }
             }
             return finish();
+        }
+
+        // ---------- CASE ... END ----------
+
+        /**
+         * Se {@code toks[idx]} e um CASE longo (ou com CASE/subconsulta
+         * dentro), formata ate o END correspondente como bloco no estilo
+         * atual e devolve o indice logo apos o END; senao devolve {@code idx}
+         * (o CASE segue em linha, como qualquer expressao).
+         */
+        private int tryCaseBlock(List<Tok> toks, int idx) {
+            Tok t = toks.get(idx);
+            if (style == Style.COMPACT || !t.text().equalsIgnoreCase("case")) {
+                return idx;
+            }
+            int end = matchingEnd(toks, idx);
+            if (end < 0) {
+                return idx;
+            }
+            List<Tok> whole = toks.subList(idx, end + 1);
+            if (hasLineComment(whole)) {
+                return idx;
+            }
+            String compact = new Run(keywordCase, Style.COMPACT, Set.of(), indent, false).run(whole);
+            boolean complex = containsNestedCase(whole) || containsSubquery(whole) || topLevelWhenCount(whole) > 1;
+            if (!complex && compact.length() <= INLINE_CASE_MAX
+                    && currentColumn() + 1 + compact.length() <= MAX_LINE) {
+                return idx;
+            }
+            String block = renderCase(whole);
+            if (block == null) {
+                return idx;
+            }
+            emitBlock(t, block, new Tok(T.WORD, display(toks.get(end).text())));
+            return end + 1;
+        }
+
+        /** Monta o bloco CASE (coluna 0 = onde o CASE comeca); {@code null} se a estrutura nao for reconhecida. */
+        private String renderCase(List<Tok> whole) {
+            List<Tok> operand = new ArrayList<>();
+            List<List<Tok>> conds = new ArrayList<>();
+            List<List<Tok>> results = new ArrayList<>();
+            List<Tok> elseExpr = null;
+            List<Tok> current = operand;
+            int paren = 0;
+            int nested = 0;
+            for (Tok tok : whole.subList(1, whole.size() - 1)) {
+                String low = tok.type() == T.WORD ? tok.text().toLowerCase(Locale.ROOT) : "";
+                if (paren == 0 && nested == 0 && tok.type() == T.WORD
+                        && (low.equals("when") || low.equals("then") || low.equals("else"))) {
+                    current = new ArrayList<>();
+                    switch (low) {
+                        case "when" -> conds.add(current);
+                        case "then" -> results.add(current);
+                        default -> elseExpr = current;
+                    }
+                    continue;
+                }
+                if (tok.type() == T.PUNCT && tok.text().equals("(")) {
+                    paren++;
+                } else if (tok.type() == T.PUNCT && tok.text().equals(")")) {
+                    paren--;
+                } else if (low.equals("case")) {
+                    nested++;
+                } else if (low.equals("end")) {
+                    nested--;
+                }
+                current.add(tok);
+            }
+            if (conds.isEmpty() || conds.size() != results.size() || (elseExpr != null && elseExpr.isEmpty())) {
+                return null;
+            }
+            for (int i = 0; i < conds.size(); i++) {
+                if (conds.get(i).isEmpty() || results.get(i).isEmpty()) {
+                    return null;
+                }
+            }
+            boolean hanging = usesContentColumn();
+            Lines out = new Lines();
+            out.append(display(whole.get(0).text()));
+            if (!operand.isEmpty()) {
+                out.append(" ");
+                out.append(fragment(operand));
+            }
+            int whenCol;
+            if (hanging && out.lineCount() == 1) {
+                out.append(" ");
+                whenCol = out.column();
+            } else {
+                whenCol = hanging ? 5 : indent;
+                out.newLine(whenCol);
+            }
+            String when = display("WHEN");
+            String then = display("THEN");
+            for (int i = 0; i < conds.size(); i++) {
+                if (i > 0) {
+                    out.newLine(whenCol);
+                }
+                out.append(when + " ");
+                String cond = fragment(conds.get(i));
+                out.append(cond);
+                String result = fragment(results.get(i));
+                boolean thenBelow = cond.contains("\n")
+                        || out.column() + then.length() + 2 + firstLine(result).length() > MAX_LINE;
+                if (thenBelow) {
+                    out.newLine(whenCol);
+                    out.append(then + " ");
+                } else {
+                    out.append(" " + then + " ");
+                }
+                out.append(result);
+            }
+            if (elseExpr != null) {
+                out.newLine(whenCol);
+                out.append(display("ELSE") + " ");
+                out.append(fragment(elseExpr));
+            }
+            out.newLine(0);
+            out.append(display(whole.get(whole.size() - 1).text()));
+            return out.toString();
+        }
+
+        /** Formata um pedaco de expressao (condicao/resultado) no mesmo estilo — CASEs e subconsultas dentro dele viram bloco tambem. */
+        private String fragment(List<Tok> toks) {
+            return new Run(keywordCase, style, computeJsonBreakPositions(toks, indentJson), indent, indentJson)
+                    .run(toks).strip();
+        }
+
+        private static String firstLine(String s) {
+            int nl = s.indexOf('\n');
+            return nl < 0 ? s : s.substring(0, nl);
+        }
+
+        /**
+         * Escreve um bloco de varias linhas a partir da posicao atual: a 1a
+         * linha continua onde o cursor esta; as demais mantem o recuo relativo
+         * a coluna onde o bloco comecou.
+         */
+        private void emitBlock(Tok open, String block, Tok last) {
+            String[] lines = block.split("\n", -1);
+            place(open, lines[0]);
+            int startCol = currentColumn() - lines[0].length();
+            for (int i = 1; i < lines.length; i++) {
+                trimTrailing();
+                sb.append('\n');
+                if (!lines[i].isEmpty()) {
+                    sb.append(" ".repeat(Math.max(0, startCol))).append(lines[i]);
+                }
+            }
+            atLineStart = false;
+            prev = last;
+        }
+
+        private static int matchingEnd(List<Tok> toks, int caseIdx) {
+            int d = 0;
+            for (int i = caseIdx; i < toks.size(); i++) {
+                Tok t = toks.get(i);
+                if (t.type() == T.PUNCT && t.text().equals(";")) {
+                    return -1;
+                }
+                if (t.type() != T.WORD) {
+                    continue;
+                }
+                if (t.text().equalsIgnoreCase("case")) {
+                    d++;
+                } else if (t.text().equalsIgnoreCase("end")) {
+                    d--;
+                    if (d == 0) {
+                        return i;
+                    }
+                }
+            }
+            return -1;
+        }
+
+        /** Quantos WHEN o CASE tem no proprio nivel (sem contar os de CASEs aninhados). */
+        private static int topLevelWhenCount(List<Tok> caseToks) {
+            int n = 0;
+            int nested = 0;
+            for (int i = 1; i < caseToks.size() - 1; i++) {
+                Tok t = caseToks.get(i);
+                if (t.type() != T.WORD) {
+                    continue;
+                }
+                String low = t.text().toLowerCase(Locale.ROOT);
+                if (low.equals("case")) {
+                    nested++;
+                } else if (low.equals("end")) {
+                    nested--;
+                } else if (low.equals("when") && nested == 0) {
+                    n++;
+                }
+            }
+            return n;
+        }
+
+        private static boolean containsNestedCase(List<Tok> caseToks) {
+            for (int i = 1; i < caseToks.size(); i++) {
+                if (caseToks.get(i).type() == T.WORD && caseToks.get(i).text().equalsIgnoreCase("case")) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        // ---------- Subconsultas ----------
+
+        /**
+         * Se {@code toks[idx]} abre uma subconsulta ({@code (SELECT ...)} /
+         * {@code (WITH ...)}), formata o conteudo com uma execucao propria do
+         * MESMO estilo, encaixa o resultado no lugar e devolve o indice logo
+         * apos o ")" que fecha; senao devolve {@code idx} (nada feito).
+         */
+        private int trySubquery(List<Tok> toks, int idx) {
+            if (style == Style.COMPACT || !toks.get(idx).text().equals("(")) {
+                return idx;
+            }
+            Tok first = nextSignificant(toks, idx + 1);
+            if (first == null || first.type() != T.WORD) {
+                return idx;
+            }
+            String low = first.text().toLowerCase(Locale.ROOT);
+            if (!low.equals("select") && !low.equals("with")) {
+                return idx;
+            }
+            int close = matchingParen(toks, idx);
+            if (close < 0) {
+                return idx;
+            }
+            List<Tok> inner = toks.subList(idx + 1, close);
+            if (!hasLineComment(inner)) {
+                String compact = new Run(keywordCase, Style.COMPACT, Set.of(), indent, false).run(inner);
+                if (compact.length() <= INLINE_SUBQUERY_MAX && !containsSubquery(inner)) {
+                    return idx; // curta: fica em linha, como antes
+                }
+            }
+            String body = new Run(keywordCase, style, computeJsonBreakPositions(inner, indentJson), indent, indentJson)
+                    .run(inner);
+            emitSubquery(toks.get(idx), body);
+            return close + 1;
+        }
+
+        private void emitSubquery(Tok open, String body) {
+            place(open, "(");
+            String[] lines = body.split("\n", -1);
+            int lineIndent = leadingSpaces();
+            if (usesContentColumn()) {
+                // RIVER/ALIGNED: comeca logo apos o "(" e as demais linhas
+                // alinham pela mesma coluna (mantendo o "rio" da subconsulta).
+                int pad0 = countLeadingSpaces(lines[0]);
+                int shift = Math.max(0, currentColumn() - pad0);
+                sb.append(lines[0].substring(pad0));
+                for (int i = 1; i < lines.length; i++) {
+                    sb.append('\n');
+                    if (!lines[i].isEmpty()) {
+                        sb.append(" ".repeat(shift)).append(lines[i]);
+                    }
+                }
+                sb.append(')');
+            } else {
+                // Demais estilos: bloco indentado entre "(" e ")".
+                int inner = lineIndent + indent;
+                for (String line : lines) {
+                    sb.append('\n');
+                    if (!line.isEmpty()) {
+                        sb.append(" ".repeat(inner)).append(line);
+                    }
+                }
+                sb.append('\n').append(" ".repeat(lineIndent)).append(')');
+                currentLineIndent = lineIndent;
+            }
+            atLineStart = false;
+            prev = new Tok(T.PUNCT, ")");
+        }
+
+        /** Espacos no comeco da linha atual (onde o "(" foi escrito). */
+        private int leadingSpaces() {
+            int start = sb.lastIndexOf("\n") + 1;
+            int n = 0;
+            while (start + n < sb.length() && sb.charAt(start + n) == ' ') {
+                n++;
+            }
+            return n;
+        }
+
+        private static int countLeadingSpaces(String s) {
+            int n = 0;
+            while (n < s.length() && s.charAt(n) == ' ') {
+                n++;
+            }
+            return n;
+        }
+
+        private static Tok nextSignificant(List<Tok> toks, int from) {
+            for (int i = from; i < toks.size(); i++) {
+                T type = toks.get(i).type();
+                if (type != T.LINE_COMMENT && type != T.BLOCK_COMMENT) {
+                    return toks.get(i);
+                }
+            }
+            return null;
+        }
+
+        private static int matchingParen(List<Tok> toks, int open) {
+            int d = 0;
+            for (int i = open; i < toks.size(); i++) {
+                Tok t = toks.get(i);
+                if (t.type() != T.PUNCT) {
+                    continue;
+                }
+                if (t.text().equals("(")) {
+                    d++;
+                } else if (t.text().equals(")")) {
+                    d--;
+                    if (d == 0) {
+                        return i;
+                    }
+                } else if (t.text().equals(";")) {
+                    return -1; // parenteses sem fechar nesta instrucao
+                }
+            }
+            return -1;
+        }
+
+        private static boolean containsSubquery(List<Tok> toks) {
+            for (int i = 0; i < toks.size(); i++) {
+                if (toks.get(i).type() == T.PUNCT && toks.get(i).text().equals("(")) {
+                    Tok n = nextSignificant(toks, i + 1);
+                    if (n != null && n.type() == T.WORD && (n.text().equalsIgnoreCase("select")
+                            || n.text().equalsIgnoreCase("with"))) {
+                        return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static boolean hasLineComment(List<Tok> toks) {
+            for (Tok t : toks) {
+                if (t.type() == T.LINE_COMMENT) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         /** Largura do rio (RIVER) = maior keyword de clausula presente. */
@@ -684,8 +1128,10 @@ public final class SqlFormatter {
         private int handleWord(Tok t, Tok next, int idx) {
             String low = t.text().toLowerCase(Locale.ROOT);
             if (depth == 0) {
+                // "(" logo depois = chamada de funcao (LEFT(...), RIGHT(...)),
+                // EXCETO quando abre uma subconsulta: "JOIN (SELECT ...)".
                 boolean nextParen = next != null && next.type() == T.PUNCT
-                        && next.text().equals("(");
+                        && next.text().equals("(") && !opensSubquery(idx + 1);
 
                 // GROUP BY / ORDER BY como uma unica frase (consome o BY)
                 if ((low.equals("group") || low.equals("order"))
@@ -699,6 +1145,11 @@ public final class SqlFormatter {
                 }
                 if (CLAUSE_STARTERS.contains(low)) {
                     startClause(display(t.text()), LIST_CLAUSES.contains(low));
+                    // CLAUSES deixa a lista na linha da clausula — mas, se algum
+                    // item vira bloco (CASE longo, subconsulta), cada item vai
+                    // para a sua linha, senao os blocos ficariam empilhados de lado.
+                    clauseItemsBreak = style == Style.CLAUSES && LIST_CLAUSES.contains(low)
+                            && clauseHasBlock(idx + 1);
                     conditionCtx = false;
                     inJoinCondition = false;
                     betweenPending = 0;
@@ -793,7 +1244,7 @@ public final class SqlFormatter {
                         pendingListItem = true;
                     } else {
                         place(t, ",");
-                        if (depth == 0 && isListMode() && breaksLists()) {
+                        if (depth == 0 && isListMode() && (breaksLists() || clauseItemsBreak)) {
                             pendingListItem = true;
                         }
                     }
@@ -864,8 +1315,82 @@ public final class SqlFormatter {
             }
             String sep = atLineStart ? "" : separator(prev, tok);
             sb.append(sep).append(text);
+            unaryTok = (tok.type() == T.PUNCT && (text.equals("-") || text.equals("+")) && isUnaryContext(prev))
+                    ? tok : null;
             atLineStart = false;
             prev = tok;
+        }
+
+        /** CLAUSES: a lista desta clausula tem bloco, entao cada item vai para a sua linha — ver {@link #handleWord}. */
+        private boolean clauseItemsBreak;
+        /** CLAUSES: coluna logo apos a palavra da clausula ("SELECT " = 7) — onde os itens quebrados alinham. */
+        private int clauseContentColumn = 7;
+
+        /**
+         * A clausula que comeca em {@code from} (ate a proxima clausula de
+         * nivel 0 ou ";") tem algum CASE/subconsulta que vai virar bloco?
+         */
+        private boolean clauseHasBlock(int from) {
+            int d = 0;
+            for (int i = from; i < toks.size(); i++) {
+                Tok t = toks.get(i);
+                String low = t.text().toLowerCase(Locale.ROOT);
+                if (t.type() == T.PUNCT) {
+                    if (low.equals(";")) {
+                        return false;
+                    }
+                    if (low.equals("(")) {
+                        if (d >= 0 && opensSubquery(i)) {
+                            int close = matchingParen(toks, i);
+                            if (close > i) {
+                                String c = new Run(keywordCase, Style.COMPACT, Set.of(), indent, false)
+                                        .run(toks.subList(i + 1, close));
+                                if (c.length() > INLINE_SUBQUERY_MAX) {
+                                    return true;
+                                }
+                            }
+                        }
+                        d++;
+                    } else if (low.equals(")")) {
+                        d--;
+                    }
+                    continue;
+                }
+                if (t.type() != T.WORD) {
+                    continue;
+                }
+                if (d == 0 && (CLAUSE_STARTERS.contains(low) || low.equals("group") || low.equals("order"))) {
+                    return false;
+                }
+                if (low.equals("case")) {
+                    int end = matchingEnd(toks, i);
+                    if (end > i) {
+                        List<Tok> whole = toks.subList(i, end + 1);
+                        String c = new Run(keywordCase, Style.COMPACT, Set.of(), indent, false).run(whole);
+                        if (containsNestedCase(whole) || containsSubquery(whole) || topLevelWhenCount(whole) > 1
+                                || c.length() > INLINE_CASE_MAX) {
+                            return true;
+                        }
+                        i = end;
+                    }
+                }
+            }
+            return false;
+        }
+
+        /** Sinal +/- que e UNARIO (ex.: "THEN -valor") — o proximo token vem colado nele. */
+        private Tok unaryTok;
+
+        /** {@code true} se um +/- logo depois de {@code p} e sinal (nao subtracao). */
+        private static boolean isUnaryContext(Tok p) {
+            if (p == null) {
+                return true;
+            }
+            String x = p.text().toLowerCase(Locale.ROOT);
+            if (p.type() == T.PUNCT) {
+                return !x.equals(")");
+            }
+            return p.type() == T.WORD && UNARY_AFTER_WORDS.contains(x);
         }
 
         private static boolean isSelectModifier(Tok tok) {
@@ -879,6 +1404,7 @@ public final class SqlFormatter {
                 case CLAUSES -> {
                     plainLine(phrase, 0);
                     currentLineIndent = 0;
+                    clauseContentColumn = phrase.length() + 1;
                 }
                 case ALIGNED -> {
                     if (SET_OPERATORS.contains(phrase.toLowerCase(Locale.ROOT))) {
@@ -1093,7 +1619,7 @@ public final class SqlFormatter {
                 firstListItemOfClause = false;
                 return;
             }
-            int col = usesContentColumn() ? content : indent;
+            int col = usesContentColumn() ? content : (style == Style.CLAUSES ? clauseContentColumn : indent);
             breakToIndent(col);
             firstListItemOfClause = false;
         }
@@ -1127,6 +1653,9 @@ public final class SqlFormatter {
         private String separator(Tok p, Tok cur) {
             if (p == null) {
                 return "";
+            }
+            if (p == unaryTok) {
+                return ""; // "-" unario colado: "-quantidade"
             }
             String c = cur.text();
             if (c.equals(",") || c.equals(";") || c.equals(")") || c.equals(".")) {

@@ -18,7 +18,8 @@ class UiPreferencesTest {
     void gravaELeOEstadoDoPainelLateral(@TempDir Path dir) throws IOException {
         UiPreferences prefs = new UiPreferences(dir.resolve("ui.conf"));
         UiPreferences.State state = new UiPreferences.State(true, false, 3, true, false, 90, 2,
-                "WINDOW", "historico", false, 420, new Rectangle(1500, 130, 410, 870), new Dimension(380, 600));
+                "WINDOW", "historico", false, 420, new Rectangle(1500, 130, 410, 870), new Dimension(380, 600),
+                true);
 
         prefs.save(state);
 
@@ -39,6 +40,7 @@ class UiPreferencesTest {
         assertEquals(UiPreferences.DEFAULT_SIDE_PANEL_WIDTH, state.sidePanelWidth());
         assertNull(state.sidePanelWindowBounds());
         assertNull(state.sidePanelFloatingSize());
+        assertEquals(false, state.environmentFrame());
     }
 
     @Test

@@ -1,9 +1,11 @@
 package com.nureal.ide.resultados.grade;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.sql.SqlClipboard;
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.resultados.exportacao.GridExporter;
 
-import javax.swing.JOptionPane;
 import javax.swing.JTable;
 import java.awt.Component;
 import java.awt.Toolkit;
@@ -37,7 +39,9 @@ public final class GridClipboard {
         int r = t.getSelectionModel().getLeadSelectionIndex();
         int c = t.getColumnModel().getSelectionModel().getLeadSelectionIndex();
         if (r >= 0 && r < t.getRowCount() && c >= 0 && c < t.getColumnCount()) {
-            setClipboard(cellText(t, r, c));
+            // Texto puro para outros programas; no editor SQL cola ja como
+            // literal ('KNCR11', 42, NULL) — ver SqlClipboard.
+            SqlClipboard.copy(cellText(t, r, c), SqlClipboard.literal(t.getValueAt(r, c)));
         }
     }
 
@@ -57,7 +61,21 @@ public final class GridClipboard {
         if (rows.length == 0 || cols.length == 0) {
             return;
         }
-        setClipboard(GridExporter.toTabSeparated(t, rows, cols, false));
+        // Uma coluna so (varias linhas): no editor SQL cola como lista de
+        // literais ("'A', 'B', 'C'"), pronta para um IN (...).
+        String sql = (cols.length == 1) ? literalList(t, rows, cols[0]) : null;
+        SqlClipboard.copy(GridExporter.toTabSeparated(t, rows, cols, false), sql);
+    }
+
+    private static String literalList(JTable t, int[] rows, int col) {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < rows.length; i++) {
+            if (i > 0) {
+                sb.append(", ");
+            }
+            sb.append(SqlClipboard.literal(t.getValueAt(rows[i], col)));
+        }
+        return sb.toString();
     }
 
     /**
@@ -286,6 +304,20 @@ public final class GridClipboard {
     }
 
     /**
+     * Copia o nome da coluna exatamente como aparece no cabecalho (duplo-clique
+     * no cabecalho ou "Copiar nome da coluna" no menu dele) e devolve o texto
+     * copiado, ou {@code null} se a coluna nao existir.
+     */
+    static String copyColumnName(JTable t, int viewColumn) {
+        if (viewColumn < 0 || viewColumn >= t.getColumnCount()) {
+            return null;
+        }
+        String name = t.getColumnName(viewColumn);
+        setClipboard(name);
+        return name;
+    }
+
+    /**
      * Nome da tabela para o INSERT/UPDATE: detectado automaticamente sempre
      * que possivel (ver {@link #detectSourceTable}) — so pergunta ao usuario
      * quando a consulta nao deixa isso claro (JOIN, expressao, etc.).
@@ -322,7 +354,7 @@ public final class GridClipboard {
     /** Pergunta o nome da tabela (default "tabela"). null = cancelado. */
     private static String promptTableName(Component parent) {
         // Centraliza na JANELA (nao na grade em si) — ver DialogUtil.
-        String name = JOptionPane.showInputDialog(DialogUtil.owner(parent), "Nome da tabela:", "tabela");
+        String name = Avisos.perguntar(DialogUtil.owner(parent), "Nome da tabela:", "tabela");
         if (name == null) {
             return null;
         }
@@ -330,18 +362,9 @@ public final class GridClipboard {
         return name.isEmpty() ? "tabela" : name;
     }
 
-    /** Formata um valor para SQL: NULL, numero, booleano (1/0) ou string entre aspas. */
+    /** Formata um valor para SQL: NULL, numero, booleano (1/0) ou string entre aspas — ver {@link SqlClipboard#literal}. */
     private static String sqlValue(Object v) {
-        if (v == null) {
-            return "NULL";
-        }
-        if (v instanceof Number) {
-            return v.toString();
-        }
-        if (v instanceof Boolean b) {
-            return b ? "1" : "0";
-        }
-        return "'" + v.toString().replace("'", "''") + "'";
+        return SqlClipboard.literal(v);
     }
 
     /** Visibilidade de pacote: reaproveitado por {@code MainWindow} para copiar a selecao da arvore de objetos. */

@@ -1,5 +1,9 @@
 package com.nureal.ide.objetos;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.ferramentas.assistenteddl.DdlAssistantDialog;
 import com.nureal.ide.ferramentas.assistenteddl.RoutineBuilderDialog;
 import com.nureal.ide.ferramentas.assistenteddl.TriggerBuilderDialog;
@@ -78,7 +82,7 @@ final class ObjectDdlActions {
         String schemaName = owner.currentSchema().name();
         String tableName = obj.name();
         owner.statusBar().setText(" Carregando estrutura de \"" + tableName + "\"...");
-        new SwingWorker<TableDetails, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<TableDetails, Void>() {
             @Override
             protected TableDetails doInBackground() throws Exception {
                 Connection conn = ws.mgr.getConnection();
@@ -103,7 +107,7 @@ final class ObjectDdlActions {
                     owner.statusBar().setText(" Falha ao carregar estrutura da tabela.");
                 }
             }
-        }.execute();
+        });
     }
 
     void createView() {
@@ -140,7 +144,7 @@ final class ObjectDdlActions {
         String schemaName = owner.currentSchema().name();
         String viewName = obj.name();
         owner.statusBar().setText(" Carregando definição de \"" + viewName + "\"...");
-        new SwingWorker<String, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
                 Connection conn = ws.mgr.getConnection();
@@ -173,7 +177,7 @@ final class ObjectDdlActions {
                     owner.statusBar().setText(" Falha ao carregar a definição da view.");
                 }
             }
-        }.execute();
+        });
     }
 
     void dropView(ObjectExplorerController.ObjNode obj) {
@@ -182,7 +186,7 @@ final class ObjectDdlActions {
             return;
         }
         String viewName = obj.name();
-        int choice = JOptionPane.showConfirmDialog(owner,
+        int choice = Avisos.confirmar(owner,
                 "Excluir a view \"" + viewName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir view", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
@@ -234,7 +238,7 @@ final class ObjectDdlActions {
         String triggerName = obj.name();
         List<String> tableNames = owner.currentSchema().tables().stream().map(TableInfo::name).toList();
         owner.statusBar().setText(" Carregando definição de \"" + triggerName + "\"...");
-        new SwingWorker<String, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
                 Connection conn = ws.mgr.getConnection();
@@ -267,7 +271,7 @@ final class ObjectDdlActions {
                     owner.statusBar().setText(" Falha ao carregar a definição do trigger.");
                 }
             }
-        }.execute();
+        });
     }
 
     void dropTrigger(ObjectExplorerController.ObjNode obj) {
@@ -276,7 +280,7 @@ final class ObjectDdlActions {
             return;
         }
         String triggerName = obj.name();
-        int choice = JOptionPane.showConfirmDialog(owner,
+        int choice = Avisos.confirmar(owner,
                 "Excluir o trigger \"" + triggerName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir trigger", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
@@ -330,7 +334,7 @@ final class ObjectDdlActions {
         boolean isProcedure = "PROCEDURE".equals(obj.kind());
         String routineName = obj.name();
         String label = isProcedure ? "procedure" : "function";
-        int choice = JOptionPane.showConfirmDialog(owner,
+        int choice = Avisos.confirmar(owner,
                 "Excluir a " + label + " \"" + routineName + "\" permanentemente? Esta operação não pode ser desfeita.",
                 "Excluir " + label, JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (choice != JOptionPane.YES_OPTION) {
@@ -353,7 +357,7 @@ final class ObjectDdlActions {
 
     void runDdlStatements(Conexao ws, List<String> statements, Runnable onOk,
             java.util.function.Consumer<Exception> onErr) {
-        new SwingWorker<Void, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
                 Connection conn = ws.mgr.getConnection();
@@ -377,7 +381,7 @@ final class ObjectDdlActions {
                     onErr.accept(ex);
                 }
             }
-        }.execute();
+        });
     }
 
     /** Abre uma aba de editor nova com o DDL gerado pelo assistente — botao "Enviar para o editor". */

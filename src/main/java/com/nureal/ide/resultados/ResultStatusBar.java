@@ -549,6 +549,6 @@ final class ResultStatusBar {
         button.setForeground(GridTheme.ACCENT_INFO);
         button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         button.setMargin(new java.awt.Insets(0, 0, 0, 0));
-        button.setFont(button.getFont().deriveFont(11f));
+        button.setFont(Typography.tamanho(button.getFont(), Typography.LEGENDA));
     }
 }

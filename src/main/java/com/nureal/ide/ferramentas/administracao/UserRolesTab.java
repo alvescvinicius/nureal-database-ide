@@ -1,5 +1,7 @@
 package com.nureal.ide.ferramentas.administracao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.ferramentas.assistenteddl.DdlAssistantDialog;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
 import com.nureal.ide.compartilhado.designsystem.Typography;
@@ -123,7 +125,7 @@ final class UserRolesTab {
     }
 
     private void onNewRole() {
-        String name = JOptionPane.showInputDialog(dialog, "Nome da nova role:", "Nova role",
+        String name = Avisos.perguntar(dialog, "Nome da nova role:", "Nova role",
                 JOptionPane.PLAIN_MESSAGE);
         if (name == null || name.isBlank()) {
             return;
@@ -138,7 +140,7 @@ final class UserRolesTab {
     private void onDeleteRole() {
         String role = rolesList.getSelectedValue();
         if (role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione uma role na lista.", "Usuários e privilégios",
+            Avisos.mensagem(dialog, "Selecione uma role na lista.", "Usuários e privilégios",
                     JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -156,7 +158,7 @@ final class UserRolesTab {
         DbUserInfo u = requireSelected();
         String role = rolesList.getSelectedValue();
         if (u == null || role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
+            Avisos.mensagem(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
                     "Usuários e privilégios", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -171,7 +173,7 @@ final class UserRolesTab {
         DbUserInfo u = requireSelected();
         String role = rolesList.getSelectedValue();
         if (u == null || role == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
+            Avisos.mensagem(dialog, "Selecione um usuário (lista da esquerda) e uma role.",
                     "Usuários e privilégios", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -183,23 +185,23 @@ final class UserRolesTab {
     private DbUserInfo requireSelected() {
         DbUserInfo u = selectedUser.get();
         if (u == null) {
-            JOptionPane.showMessageDialog(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
+            Avisos.mensagem(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
                     JOptionPane.WARNING_MESSAGE);
         }
         return u;
     }
 
     private boolean confirm(String message) {
-        return JOptionPane.showConfirmDialog(dialog, message, "Usuários e privilégios",
+        return Avisos.confirmar(dialog, message, "Usuários e privilégios",
                 JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
     }
 
     private void info(String message) {
-        JOptionPane.showMessageDialog(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
+        Avisos.mensagem(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
     }
 
     private void error(String prefix, Exception ex) {
-        JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
+        Avisos.mensagem(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
                 JOptionPane.ERROR_MESSAGE);
     }
 }

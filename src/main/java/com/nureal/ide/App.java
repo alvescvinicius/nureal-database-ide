@@ -1,5 +1,7 @@
 package com.nureal.ide;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.conexao.EnvironmentColors;
 import com.nureal.ide.compartilhado.designsystem.AppTheme;
 import com.nureal.ide.compartilhado.log.GlobalErrorHandler;
@@ -91,7 +93,7 @@ public class App {
                 // Falha ao montar a janela: em vez de o app "nao abrir" sem
                 // explicacao, mostra o motivo e onde esta o log.
                 AppLogger.severe("Falha ao abrir a janela principal", ex);
-                javax.swing.JOptionPane.showMessageDialog(null,
+                Avisos.mensagem(null,
                         "A Nureal Database IDE não conseguiu abrir:\n" + ex
                                 + "\n\nDetalhes em ~/.nureal-ide/nureal-ide.log",
                         "Nureal Database IDE", javax.swing.JOptionPane.ERROR_MESSAGE);

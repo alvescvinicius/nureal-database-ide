@@ -79,7 +79,11 @@ O que já funciona:
 - **Ambiente da conexão** (Desenvolvimento, Homologação, Produção) no cadastro: selo
   colorido no cartão de conexão e aba da conexão em vermelho em produção; em **Produção**,
   qualquer escrita (INSERT/UPDATE/DELETE/DDL/CALL/GRANT...) pede confirmação extra.
-  Conexões antigas recebem o ambiente deduzido do nome ("prod" → Produção)
+  Conexões antigas recebem o ambiente deduzido do nome ("prod" → Produção). O contorno
+  na cor do ambiente em volta da área de cada conexão vem desligado e pode ser ligado em
+  Configurações › Layout
+- **Abas de conexão e de script com largura fixa** (uniformes): nomes longos aparecem
+  cortados com "…" e o nome completo fica na dica da aba
 - **Barra superior**: `Executar ▾` (instrução sob o cursor com `Ctrl+Shift+Enter`, script
   inteiro), que vira **Parar** durante a execução (`Esc` também cancela); `Formatar ▾`;
   **Plano** de execução (`Ctrl+Shift+E`); `Salvar ▾` (`Ctrl+Shift+S` salva como nova);
@@ -90,7 +94,9 @@ O que já funciona:
   lado do editor com largura ajustável, flutuante sobre o editor ou em janela separada
   (botões no cabeçalho do painel); clicar no item ativo do rail recolhe. Atalhos:
   `Ctrl+B` mostra/recolhe, `Ctrl+1`…`Ctrl+4` abrem cada seção, `Ctrl+Shift+B` esconde
-  rail e painel. O item **Ferramentas** (rodapé do rail) reúne backup, usuários, monitor,
+  rail e painel; `Ctrl+Shift+1` expande/recolhe o editor e `Ctrl+Shift+2` os resultados
+  (mesmos botões de expandir do editor e do cabeçalho dos resultados), `Ctrl+Shift+3`…`6`
+  mostram/recolhem Objetos, SQLs abertos, Favoritos e Histórico. O item **Ferramentas** (rodapé do rail) reúne backup, usuários, monitor,
   status do servidor e eventos — desabilitados, com o motivo, quando o banco conectado não
   oferece o recurso
 
@@ -272,8 +278,10 @@ atenção:
   abre a página do Release no navegador; a IDE não baixa nem executa nenhum
   instalador sozinha (mais simples e sem as particularidades de cada instalador por
   plataforma).
-- **Atalhos de teclado**: todos usam `Ctrl` (ex.: `Ctrl+Enter` para executar,
-  `Ctrl+Shift+F` para formatar). Funciona em macOS (o teclado tem uma tecla Ctrl),
+- **Atalhos de teclado**: quase todos usam `Ctrl` (ex.: `Ctrl+Enter` para executar,
+  `Ctrl+Shift+F` para formatar; exceções: teclas de função como `F5`/`F12` e `Esc`). Os atalhos
+  da janela podem ser trocados em **Configurações › Aplicativo › Atalhos de teclado...**
+  (gravados em `~/.nureal-ide/shortcuts.conf`; os do editor SQL ficam fixos). Funciona em macOS (o teclado tem uma tecla Ctrl),
   mas não segue a convenção nativa do Mac de usar `Cmd` — puramente cosmético, não
   impede o uso.
 - **Barra de título customizada** (`JFrame.setDefaultLookAndFeelDecorated`, via

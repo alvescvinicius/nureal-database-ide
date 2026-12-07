@@ -1,5 +1,9 @@
 package com.nureal.ide.historico;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.HtmlText;
 import com.nureal.ide.compartilhado.ui.ListWidth;
@@ -86,7 +90,7 @@ public class HistoryPanel extends JPanel {
         super(new BorderLayout(0, 8));
         this.store = store;
         this.openAction = openAction;
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
 
         add(buildHeader(), BorderLayout.NORTH);
         add(buildList(), BorderLayout.CENTER);
@@ -259,7 +263,7 @@ public class HistoryPanel extends JPanel {
         // WARNING_MESSAGE: mesmo icone usado nas demais confirmacoes de
         // acao irreversivel do app (ver ConnectionsPanel#onDelete) —
         // inconsistencia encontrada numa auditoria pedida pelo usuario.
-        int ok = JOptionPane.showConfirmDialog(DialogUtil.owner(this),
+        int ok = Avisos.confirmar(DialogUtil.owner(this),
                 "Limpar todo o histórico de execuções de \"" + label + "\"? Esta ação não pode ser desfeita.",
                 "Limpar histórico", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) {
@@ -275,7 +279,7 @@ public class HistoryPanel extends JPanel {
 
     private void reportError(String action, IOException ex) {
         AppLogger.warning("Falha ao " + action + " historico", ex);
-        JOptionPane.showMessageDialog(DialogUtil.owner(this),
+        Avisos.mensagem(DialogUtil.owner(this),
                 "Não foi possível " + action + " o histórico:\n" + ex.getMessage(),
                 "Histórico", JOptionPane.ERROR_MESSAGE);
     }

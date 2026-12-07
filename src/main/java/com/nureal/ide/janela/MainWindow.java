@@ -1,7 +1,9 @@
 package com.nureal.ide.janela;
 
-import com.nureal.ide.atualizacao.ReleaseNotesDialog;
-import com.nureal.ide.atualizacao.UpdateBanner;
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.conexao.tela.EnvironmentColorsDialog;
 import com.nureal.ide.conexao.tela.ChangePasswordDialog;
 import com.nureal.ide.conexao.tela.ConnectionDialog;
@@ -11,6 +13,7 @@ import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.editor.StatementIndex;
 import com.nureal.ide.execucao.ExplainDialog;
 import com.nureal.ide.execucao.QueryResult;
+import com.nureal.ide.execucao.SqlErrorLocator;
 import com.nureal.ide.execucao.SqlExecutionEngine;
 import com.nureal.ide.historico.HistoryPanel;
 import com.nureal.ide.historico.SavedQueriesPanel;
@@ -141,11 +144,7 @@ import com.nureal.ide.compartilhado.designsystem.Density;
 import com.nureal.ide.conexao.TerminalSessions;
 import com.nureal.ide.conexao.ConnectionRetry;
 import com.nureal.ide.execucao.UnquotedDateGuard;
-import com.nureal.ide.atualizacao.AppVersion;
-import com.nureal.ide.atualizacao.GithubRelease;
 import com.nureal.ide.atualizacao.RepositorioDeReleasesPort;
-import com.nureal.ide.atualizacao.UpdateChecker;
-import com.nureal.ide.atualizacao.UpdatePreferences;
 import com.nureal.ide.compartilhado.designsystem.NButton;
 import com.nureal.ide.compartilhado.designsystem.NIconRail;
 import com.nureal.ide.compartilhado.designsystem.NToast;
@@ -399,42 +398,33 @@ public class MainWindow extends JFrame {
 	private static final String[] ROW_SPACING_LABELS = { "Compacta", "Padrão", "Confortavel", "Espacosa" };
 
 	private final UiPreferences uiPrefsStore = new UiPreferences();
+	/** Atalhos de teclado trocados pelo usuario — ver {@link #openShortcutsDialog}. */
+	private final ShortcutPreferences shortcutPrefsStore = new ShortcutPreferences();
 	private Font baseDefaultFont;
 	private boolean sidebarOnRight = false;
 	public boolean resultsVertical = false;
 	private boolean compactMode = false;
+	/**
+	 * Contorno colorido do ambiente (DEV/HML/PROD) em volta da area de cada
+	 * conexao — ver {@link #applyEnvironmentFrame}. Desligado por padrao
+	 * (pedido do usuario); liga em Configuracoes &gt; Layout.
+	 */
+	private boolean environmentFrame = false;
 	private int zoomIndex = UiPreferences.DEFAULT_ZOOM_INDEX;
 	private int rowSpacingIndex = UiPreferences.DEFAULT_ROW_SPACING_INDEX;
 
-	// ---------- Keep-alive de conexao ----------
+	// ---------- Keep-alive de conexao (ver KeepAliveController) ----------
 
-	/**
-	 * A cada {@link #keepAliveIntervalMs}, se ligado, roda um "SELECT 1"
-	 * (via {@link DatabaseDialect#keepAliveQuery()}) em TODAS as conexoes
-	 * abertas E ociosas ha pelo menos esse mesmo intervalo — so pra manter o
-	 * socket/sessao vivos enquanto a IDE esta aberta (evita o banco ou um
-	 * firewall/load balancer no meio derrubar a conexao por inatividade).
-	 * Intervalo configuravel (menu Layout -> "Intervalo do keep-alive...")
-	 * porque o padrao antigo fixo de 4 minutos podia ser MAIOR que o timeout
-	 * real de rede/firewall/proxy de alguns ambientes, fazendo a conexao cair
-	 * antes do primeiro ping — ver {@link #startKeepAliveTimer()} e
-	 * {@link #pingKeepAlive()}.
-	 */
-	private boolean keepAliveEnabled = false;
-	private int keepAliveIntervalMs = UiPreferences.DEFAULT_KEEP_ALIVE_SECONDS * 1000;
-	private javax.swing.Timer keepAliveTimer;
+	private final KeepAliveController keepAlive = new KeepAliveController(this, () -> workspaces.values(),
+			terminalSessions, this::saveUiState, msg -> {
+				if (statusBar != null) {
+					statusBar.setText(msg);
+				}
+			});
 
-	// ---------- Atualizacao automatica (ver com.nureal.ide.atualizacao) ----------
+	// ---------- Atualizacao automatica (ver UpdateController) ----------
 
-	/**
-	 * Faixa discreta no topo da janela (ver {@link UpdateBanner}) — construida
-	 * sempre (mesmo sem nenhuma atualizacao pendente), mas comeca invisivel;
-	 * so aparece quando {@link #checkForUpdates} encontra uma versao mais nova.
-	 */
-	private UpdateBanner updateBanner;
-	private final UpdatePreferences updatePreferencesStore = new UpdatePreferences();
-	/** Ultimo release encontrado por {@link #checkForUpdates} — usado pelos botoes da faixa (baixar/ver notas/ignorar). */
-	private GithubRelease latestReleaseFound;
+	private final UpdateController updates;
 
 	// ---------- Formatacao de SQL (presets) e fonte do editor ----------
 
@@ -455,6 +445,7 @@ public class MainWindow extends JFrame {
 		this.savedQueryStore = raiz.savedQueryStore();
 		this.historyStore = raiz.historyStore();
 		this.releasesRepository = raiz.releasesRepository();
+		this.updates = new UpdateController(this, releasesRepository);
 		this.formatPrefsStore = raiz.formatPrefsStore();
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
 		setIconImages(Icons.brandImages());
@@ -480,17 +471,15 @@ public class MainWindow extends JFrame {
 		// cima dela.
 		SwingUtilities.invokeLater(this::promptConnectionSelection);
 		registerWindowShortcuts();
-		startKeepAliveTimer();
-		scheduleStartupUpdateCheck();
+		keepAlive.start();
+		updates.scheduleStartupCheck();
 		// Salva a sessao e fecha as conexoes JDBC ao fechar (alem do autosave
 		// continuo durante a digitacao) — sem isso, as conexoes de todos os
 		// workspaces ficavam abertas ate o processo encerrar de vez.
 		addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosing(WindowEvent e) {
-				if (keepAliveTimer != null) {
-					keepAliveTimer.stop();
-				}
+				keepAlive.stop();
 				if (autosaveTimer != null) {
 					autosaveTimer.stop();
 				}
@@ -504,300 +493,6 @@ public class MainWindow extends JFrame {
 				closeAllConnections();
 			}
 		});
-	}
-
-	/**
-	 * Granularidade FIXA do relogio interno do keep-alive — o {@code Timer}
-	 * em si sempre roda a cada 5s, independente do intervalo configurado pelo
-	 * usuario ({@link #keepAliveIntervalMs}); {@link #pingKeepAlive} e quem
-	 * decide, a cada tick, se cada conexao ja esta ociosa o suficiente pra
-	 * merecer um ping. Isso permite trocar o intervalo em tempo real (menu
-	 * "Intervalo do keep-alive...") sem precisar recriar o Timer, e deixa
-	 * intervalos curtos (ex.: 15s) responsivos de verdade.
-	 */
-	private static final int KEEP_ALIVE_TICK_MS = 5_000;
-
-	/** Menor intervalo aceito na configuracao (evita o usuario zerar sem querer e martelar o banco). */
-	private static final int MIN_KEEP_ALIVE_SECONDS = 5;
-
-	/**
-	 * Timer unico (fica sempre rodando enquanto a janela existe, granularidade
-	 * fixa — ver {@link #KEEP_ALIVE_TICK_MS}) que so FAZ alguma coisa quando
-	 * {@link #keepAliveEnabled} esta ligado ({@link #toggleKeepAlive}) — mais
-	 * simples que criar/parar um Timer novo toda vez que o usuario liga ou
-	 * desliga a opcao no menu (ou muda o intervalo).
-	 */
-	private void startKeepAliveTimer() {
-		keepAliveTimer = new javax.swing.Timer(KEEP_ALIVE_TICK_MS, e -> {
-			if (keepAliveEnabled) {
-				pingKeepAlive();
-			}
-		});
-		keepAliveTimer.start();
-	}
-
-	/**
-	 * Roda o {@link DatabaseDialect#keepAliveQuery()} (ex.: "SELECT 1") em
-	 * TODA conexao aberta (de qualquer workspace, nao so o ativo) que esteja
-	 * ociosa ha pelo menos {@link #keepAliveIntervalMs} — ver
-	 * {@code Conexao#lastActivityMillis}, atualizado sempre que
-	 * {@link #onRun} executa alguma instrucao de verdade. Cada ping roda em
-	 * background (nunca na EDT, evita travar a interface se a rede estiver
-	 * lenta) e falhas sao so logadas: um keep-alive que falha nao deve
-	 * incomodar o usuario com um dialogo de erro, a proxima execucao real vai
-	 * revelar o problema de conexao normalmente se ele persistir.
-	 */
-	private void pingKeepAlive() {
-		long now = System.currentTimeMillis();
-		for (Conexao w : workspaces.values()) {
-			if (w.profile() == null || !w.mgr().isConnected()) {
-				continue;
-			}
-			if (now - w.lastActivityMillis() < keepAliveIntervalMs) {
-				continue; // teve atividade de verdade recente, nao precisa de ping
-			}
-			w.setLastActivityMillis(now); // evita reenviar no proximo tick se a rede estiver lenta
-			ConexaoAtivaPort mgr = w.mgr();
-			AppExecutors.QUERIES.execute(() -> {
-				try {
-					if (mgr.isConnected()) {
-						// getConnection() ja testa e, se o firewall derrubou a
-						// conexao de metadados, troca por uma nova.
-						try (Statement st = mgr.getConnection().createStatement()) {
-							st.setQueryTimeout(ConnectionManager.VALIDATION_TIMEOUT_SECONDS);
-							st.execute(mgr.dialect().keepAliveQuery());
-						}
-					}
-				} catch (Exception ex) {
-					AppLogger.fine("Keep-alive falhou para " + w.name() + ": " + ex.getMessage(), ex);
-				}
-			});
-		}
-		// Conexoes dedicadas dos terminais: ficam emprestadas o tempo todo,
-		// entao o keep-alive do pool nao as alcanca.
-		AppExecutors.QUERIES.execute(() -> terminalSessions.keepAlive(keepAliveIntervalMs));
-	}
-
-	/** Texto amigavel do intervalo atual: segundos se &lt; 1 min, senao minutos (com casas decimais so se necessario). */
-	private String keepAliveIntervalLabel() {
-		int seconds = keepAliveIntervalMs / 1000;
-		if (seconds < 60) {
-			return seconds + "s";
-		}
-		if (seconds % 60 == 0) {
-			return (seconds / 60) + " min";
-		}
-		return String.format(java.util.Locale.ROOT, "%.1f min", seconds / 60.0);
-	}
-
-	/** Liga/desliga o keep-alive de conexao — ver checkbox no menu de layout. */
-	private void toggleKeepAlive() {
-		keepAliveEnabled = !keepAliveEnabled;
-		saveUiState();
-		if (statusBar != null) {
-			statusBar.setText(keepAliveEnabled
-					? " Keep-alive de conexao ativado (SELECT de teste a cada "
-							+ keepAliveIntervalLabel() + " de ociosidade)."
-					: " Keep-alive de conexão desativado.");
-		}
-	}
-
-	// ---------- Atualizacao automatica ----------
-
-	/**
-	 * Dispara a checagem AUTOMATICA de atualizacao pouco depois do startup —
-	 * atraso de proposito (a janela ja aparece e pinta primeiro; checar
-	 * atualizacao nunca deve atrasar a abertura do app) via um {@link Timer}
-	 * de disparo unico. Pulada inteiramente quando:
-	 * <ul>
-	 *   <li>{@link AppVersion#isDevBuild()} — rodando fora de um jar
-	 *       empacotado (ex.: {@code mvn exec:java}), nao ha versao real para
-	 *       comparar (ver javadoc de {@code AppVersion}).</li>
-	 *   <li>{@code autoCheckEnabled=false} nas preferencias — usuario
-	 *       desligou a checagem automatica.</li>
-	 * </ul>
-	 * A checagem MANUAL (menu "Verificar atualizacoes...") ignora as duas
-	 * condicoes acima, sempre roda.
-	 */
-	private void scheduleStartupUpdateCheck() {
-		if (AppVersion.isDevBuild()) {
-			return;
-		}
-		Timer delay = new Timer(2000, e -> {
-			try {
-				UpdatePreferences.State prefs = updatePreferencesStore.load();
-				if (prefs.autoCheckEnabled()) {
-					checkForUpdates(false);
-				}
-			} catch (IOException ex) {
-				AppLogger.fine("Não foi possível ler preferências de atualização: " + ex.getMessage(), ex);
-			}
-		});
-		delay.setRepeats(false);
-		delay.start();
-	}
-
-	/**
-	 * Consulta o GitHub em segundo plano (ver {@link UpdateChecker}, chamada
-	 * de rede sincrona — por isso SEMPRE numa {@link SwingWorker}, nunca
-	 * direto na EDT) e mostra a {@link UpdateBanner} se houver versao mais
-	 * nova.
-	 *
-	 * @param manual {@code true} quando disparada pelo menu "Verificar
-	 *               atualizacoes..." — nesse caso SEMPRE mostra algum
-	 *               feedback ao usuario (banner OU um dialogo "voce ja esta
-	 *               atualizado"/erro), e ignora tanto {@code autoCheckEnabled}
-	 *               quanto uma versao previamente "ignorada"
-	 *               ({@code skippedVersion}). A checagem automatica do
-	 *               startup ({@code manual=false}) e silenciosa em qualquer
-	 *               falha (rede indisponivel e o caso mais comum — nao deve
-	 *               incomodar ninguem com um erro no startup) e respeita
-	 *               {@code skippedVersion}.
-	 */
-	private void checkForUpdates(boolean manual) {
-		new SwingWorker<GithubRelease, Void>() {
-			@Override
-			protected GithubRelease doInBackground() throws Exception {
-				return releasesRepository.fetchLatestRelease();
-			}
-
-			@Override
-			protected void done() {
-				GithubRelease release;
-				try {
-					release = get();
-				} catch (Exception ex) {
-					AppLogger.fine("Checagem de atualização falhou: " + ex.getMessage(), ex);
-					if (manual) {
-						JOptionPane.showMessageDialog(MainWindow.this,
-								"Não foi possível checar atualizações: " + rootMessage(ex),
-								"Verificar atualizações", JOptionPane.WARNING_MESSAGE);
-					}
-					return;
-				}
-				if (!UpdateChecker.isUpdateAvailable(release)) {
-					if (manual) {
-						JOptionPane.showMessageDialog(MainWindow.this,
-								"Você já esta na versão mais recente (" + AppVersion.current() + ").",
-								"Verificar atualizações", JOptionPane.INFORMATION_MESSAGE);
-					}
-					return;
-				}
-				if (!manual && isSkipped(release)) {
-					return;
-				}
-				latestReleaseFound = release;
-				updateBanner.showUpdate(release);
-			}
-		}.execute();
-	}
-
-	/** {@code true} quando o usuario ja mandou "ignorar esta versao" para exatamente este release. */
-	private boolean isSkipped(GithubRelease release) {
-		try {
-			String skipped = updatePreferencesStore.load().skippedVersion();
-			return !skipped.isBlank() && skipped.equals(release.tagName());
-		} catch (IOException ex) {
-			return false;
-		}
-	}
-
-	/** Mensagem da causa raiz de {@code ex} (a de mais alto nivel costuma ser so "java.io.IOException" generico). */
-	private static String rootMessage(Throwable ex) {
-		Throwable t = ex;
-		while (t.getCause() != null) {
-			t = t.getCause();
-		}
-		String msg = t.getMessage();
-		return (msg == null || msg.isBlank()) ? t.getClass().getSimpleName() : msg;
-	}
-
-	/**
-	 * Botao "Baixar" da faixa — abre a pagina do Release no navegador padrao
-	 * (a mesma URL do botao "Abrir no GitHub" de {@link ReleaseNotesDialog}).
-	 * A atualizacao e sempre MANUAL: o usuario baixa e roda o instalador da
-	 * sua plataforma sozinho, a partir da pagina — a IDE nao baixa nem
-	 * executa mais nenhum instalador por conta propria (era so no Windows
-	 * antes; agora o comportamento e o MESMO nos 3 sistemas operacionais).
-	 */
-	private void onInstallUpdate() {
-		if (latestReleaseFound == null) {
-			return;
-		}
-		String url = latestReleaseFound.htmlUrl();
-		try {
-			if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
-				Desktop.getDesktop().browse(java.net.URI.create(url));
-				return;
-			}
-		} catch (Exception ex) {
-			AppLogger.fine("Não foi possível abrir o navegador para a página do release: " + ex.getMessage(), ex);
-		}
-		JOptionPane.showMessageDialog(this,
-				"Não foi possível abrir o navegador automaticamente. Link: " + url,
-				"Baixar atualização", JOptionPane.INFORMATION_MESSAGE);
-	}
-
-	/** Botao "Ver notas" da faixa — ver {@link ReleaseNotesDialog}. */
-	private void onViewUpdateNotes() {
-		if (latestReleaseFound != null) {
-			ReleaseNotesDialog.open(this, latestReleaseFound);
-		}
-	}
-
-	/** Botao "Ignorar esta versao" — grava a tag em {@code skippedVersion} e some com a faixa (nao volta ate um release NOVO sair). */
-	private void onSkipUpdate() {
-		if (latestReleaseFound != null) {
-			try {
-				updatePreferencesStore.save(updatePreferencesStore.load().withSkippedVersion(latestReleaseFound.tagName()));
-			} catch (IOException ex) {
-				AppLogger.fine("Não foi possível salvar a versão ignorada: " + ex.getMessage(), ex);
-			}
-		}
-		updateBanner.hideBanner();
-	}
-
-	/** Botao "X" da faixa — so fecha PARA ESTA SESSAO, sem persistir nada (ver javadoc de {@link UpdateBanner}). */
-	private void onDismissUpdateBanner() {
-		updateBanner.hideBanner();
-	}
-
-	/**
-	 * Pede ao usuario o novo intervalo do keep-alive, EM SEGUNDOS (menu Layout
-	 * -> "Intervalo do keep-alive...") — o padrao fixo de 4 minutos podia ser
-	 * maior que o timeout real de alguns ambientes (firewall/proxy/load
-	 * balancer cortando por inatividade bem antes disso), entao a conexao
-	 * caia mesmo com o keep-alive ligado. Aceita qualquer valor inteiro >=
-	 * {@link #MIN_KEEP_ALIVE_SECONDS}; o Timer em si roda numa granularidade
-	 * fixa (ver {@link #KEEP_ALIVE_TICK_MS}), entao o novo valor passa a valer
-	 * ja no proximo tick, sem precisar reiniciar nada.
-	 */
-	private void configureKeepAliveInterval() {
-		String input = JOptionPane.showInputDialog(this,
-				"Intervalo do keep-alive, em segundos (ex.: 60 = 1 minuto):",
-				keepAliveIntervalMs / 1000);
-		if (input == null) {
-			return; // cancelado
-		}
-		int seconds;
-		try {
-			seconds = Integer.parseInt(input.trim());
-		} catch (NumberFormatException ex) {
-			JOptionPane.showMessageDialog(this, "Digite um número inteiro de segundos.",
-					"Intervalo inválido", JOptionPane.ERROR_MESSAGE);
-			return;
-		}
-		if (seconds < MIN_KEEP_ALIVE_SECONDS) {
-			JOptionPane.showMessageDialog(this,
-					"O intervalo mínimo e " + MIN_KEEP_ALIVE_SECONDS + " segundos.",
-					"Intervalo inválido", JOptionPane.ERROR_MESSAGE);
-			return;
-		}
-		keepAliveIntervalMs = seconds * 1000;
-		saveUiState();
-		if (statusBar != null) {
-			statusBar.setText(" Intervalo do keep-alive definido para " + keepAliveIntervalLabel() + ".");
-		}
 	}
 
 	/**
@@ -816,10 +511,10 @@ public class MainWindow extends JFrame {
 		sidebarOnRight = state.sidebarOnRight();
 		resultsVertical = state.resultsVertical();
 		compactMode = state.compactMode();
+		environmentFrame = state.environmentFrame();
 		Density.setCompact(compactMode);
 		applyTabDensityDefaults(); // antes de montar a janela: as abas ja nascem na altura certa
-		keepAliveEnabled = state.keepAliveEnabled();
-		keepAliveIntervalMs = Math.max(MIN_KEEP_ALIVE_SECONDS, state.keepAliveIntervalSeconds()) * 1000;
+		keepAlive.load(state.keepAliveEnabled(), state.keepAliveIntervalSeconds());
 		zoomIndex = clampZoomIndex(state.zoomIndex());
 		if (zoomIndex != UiPreferences.DEFAULT_ZOOM_INDEX) {
 			applyZoomFont(zoomIndex); // so a fonte; ainda nao ha janela/componentes
@@ -890,19 +585,13 @@ public class MainWindow extends JFrame {
 	private void buildUi() {
 		setLayout(new BorderLayout());
 
-		// Faixa de atualizacao disponivel (ver "Atualizacao automatica" acima) —
-		// no NORTH da janela inteira (nao so da area do editor), pra ficar
-		// visivel independente de qual painel/aba esta em foco. Comeca
-		// invisivel (ver construtor de UpdateBanner) — nao ocupa espaco ate
-		// checkForUpdates() encontrar uma versao mais nova.
-		updateBanner = new UpdateBanner(
-				this::onInstallUpdate, this::onViewUpdateNotes, this::onSkipUpdate, this::onDismissUpdateBanner);
 
 		// buildLeftSide() PRIMEIRO (constroi connectionsPanel) — a barra de
 		// conexao (buildConnectionBar, chamada de dentro de buildToolbar()
 		// mais abaixo) depende dele existir (botao "+ Nova conexao").
 		leftSide = buildLeftSide();
 		registerActions();
+		refreshShortcutHints(); // rail ja existe; acoes (e atalhos do usuario) tambem
 
 		resultsArea = resultsController.buildResultsArea();
 		// editorAreaPanel ANTES de buildToolbar(): buildToolbar() precisa
@@ -912,7 +601,7 @@ public class MainWindow extends JFrame {
 		// buildToolbar() em si.
 		editorAreaPanel = buildEditorArea();
 
-		// updateBanner + barra de acoes EMPILHADOS no NORTH da JANELA
+		// faixa de atualizacao + barra de acoes EMPILHADOS no NORTH da JANELA
 		// INTEIRA (nao mais so da area do editor) — pedido explicito do
 		// usuario ("o toolbar ocupar toda a linha?"): em janelas estreitas,
 		// a barra de acoes espremida so na largura da coluna do editor
@@ -922,7 +611,9 @@ public class MainWindow extends JFrame {
 		// sobra bem mais espaco pros mesmos itens.
 		JPanel topArea = new JPanel();
 		topArea.setLayout(new BoxLayout(topArea, BoxLayout.Y_AXIS));
-		topArea.add(updateBanner);
+		// Faixa de atualizacao (ver UpdateController): no topo da janela
+		// inteira, invisivel ate existir uma versao mais nova.
+		topArea.add(updates.banner());
 		topArea.add(buildToolbar());
 		add(topArea, BorderLayout.NORTH);
 
@@ -1394,11 +1085,31 @@ public class MainWindow extends JFrame {
 
 		actions.register("results", "Mostrar/ocultar resultados", view, "control J", true, () -> true,
 				this::toggleResults);
+		// Mesmos botoes "Expandir" da barra de acoes do editor e do cabecalho
+		// dos resultados (ver SqlEditorPane#buildQuickActionRow e
+		// ResultsAreaController#buildResultsArea): os botoes usam ESTAS acoes,
+		// entao a dica de cada um ja mostra o atalho.
+		actions.register("editorFocus", "Expandir/recolher editor", view, "control shift 1", true, () -> true,
+				this::toggleEditorFocusMode);
+		actions.register("resultsFocus", "Expandir/recolher resultados", view, "control shift 2", true, () -> true,
+				this::toggleResultsFocusMode);
+		// Ctrl+Shift+3..6: mostra/recolhe cada secao do painel lateral (mesmo
+		// comportamento do clique no icone do rail); Ctrl+1..4 so abrem.
+		actions.register("toggleObjetos", "Expandir/recolher Objetos", view, "control shift 3", true, () -> true,
+				() -> toggleSideSection("objetos"));
+		actions.register("toggleSqls", "Expandir/recolher SQLs abertos", view, "control shift 4", true, () -> true,
+				() -> toggleSideSection("sqls"));
+		actions.register("toggleFavoritos", "Expandir/recolher Favoritos", view, "control shift 5", true,
+				() -> true, () -> toggleSideSection("favoritos"));
+		actions.register("toggleHistorico", "Expandir/recolher Histórico", view, "control shift 6", true,
+				() -> true, () -> toggleSideSection("historico"));
 		actions.register("resultsOrientation", "Alternar resultados ao lado/embaixo do editor", view, null, false,
 				() -> true, this::toggleResultsOrientation);
 		actions.register("sidebarSide", "Mover painel lateral para o outro lado", view, null, false, () -> true,
 				this::toggleSidebarSide);
 		actions.register("compact", "Alternar modo compacto", view, null, false, () -> true, this::toggleCompactMode);
+		actions.register("envFrame", "Mostrar/ocultar contorno colorido do ambiente nas abas", view, null, false,
+				() -> true, this::toggleEnvironmentFrame);
 		actions.register("theme", "Alternar tema claro/escuro", view, null, false, () -> true, this::toggleTheme);
 		actions.register("envColors", "Cores dos ambientes (DEV/HML/PROD)...", view, null, false, () -> true,
 				this::chooseEnvironmentColors);
@@ -1414,6 +1125,8 @@ public class MainWindow extends JFrame {
 		actions.register("zoomReset", "Zoom padrão", view, "control 0", true, () -> true, this::resetZoom);
 		actions.register("palette", "Paleta de comandos", view, "control shift P", true, () -> true,
 				this::showCommandPalette);
+		actions.register("shortcuts", "Atalhos de teclado...", view, null, false, () -> true,
+				this::openShortcutsDialog);
 
 		actions.register("manageConnections", "Conexões salvas", conn, null, false, () -> true,
 				() -> showConnectionsPopup(connectionCard.popupAnchor()));
@@ -1437,6 +1150,108 @@ public class MainWindow extends JFrame {
 		actions.register("events", "Eventos e replicação...", tools, null, false,
 				() -> activeDialect() != null && activeDialect().replication().isPresent() && currentSchema != null,
 				objectExplorer::openEventsReplication);
+
+		reserveFixedShortcuts();
+		loadShortcutOverrides();
+	}
+
+	/**
+	 * Teclas que NAO podem virar atalho de uma acao personalizada (ver
+	 * {@link ShortcutsDialog}): as do proprio editor SQL (tratadas pelo
+	 * componente com foco, ganhariam do atalho da janela), as de edicao de
+	 * texto, Alt+1..9 e os apelidos de zoom ligados em
+	 * {@link #registerWindowShortcuts}.
+	 */
+	private void reserveFixedShortcuts() {
+		String editor = "Editor SQL";
+		actions.reserve("F5", editor + ": executar");
+		actions.reserve("control H", editor + ": substituir");
+		actions.reserve("control U", editor + ": MAIÚSCULAS");
+		actions.reserve("control shift U", editor + ": MAIÚSCULAS");
+		actions.reserve("control L", editor + ": minúsculas");
+		actions.reserve("control shift L", editor + ": minúsculas");
+		actions.reserve("control Z", editor + ": desfazer");
+		actions.reserve("control Y", editor + ": refazer");
+		actions.reserve("control shift Z", editor + ": refazer");
+		actions.reserve("F12", editor + ": ir para a definição");
+		actions.reserve("alt LEFT", editor + ": voltar");
+		actions.reserve("F3", editor + ": localizar próximo");
+		actions.reserve("shift F3", editor + ": localizar anterior");
+		actions.reserve("control C", "Copiar");
+		actions.reserve("control V", "Colar");
+		actions.reserve("control X", "Recortar");
+		actions.reserve("control A", "Selecionar tudo");
+		for (int n = 1; n <= 9; n++) {
+			actions.reserve("alt " + n, "Ir para o script " + n);
+		}
+		actions.reserve("control PLUS", "Aumentar zoom");
+		actions.reserve("control ADD", "Aumentar zoom");
+		actions.reserve("control SUBTRACT", "Diminuir zoom");
+	}
+
+	/** Aplica os atalhos trocados pelo usuario (ver {@link ShortcutPreferences}) — antes de qualquer botao ligar nas acoes. */
+	private void loadShortcutOverrides() {
+		try {
+			actions.applyOverrides(shortcutPrefsStore.load());
+		} catch (Exception ex) {
+			AppLogger.warning("Falha ao carregar atalhos de teclado; usando os padrões", ex);
+		}
+	}
+
+	/** Tela "Atalhos de teclado": ao salvar, religa os atalhos na janela, atualiza as dicas e grava o arquivo. */
+	private void openShortcutsDialog() {
+		ShortcutsDialog.open(this, actions, () -> {
+			actions.bindShortcuts(getRootPane());
+			refreshShortcutHints();
+			try {
+				shortcutPrefsStore.save(actions.overrides());
+				if (statusBar != null) {
+					statusBar.setText(" Atalhos de teclado salvos.");
+				}
+			} catch (Exception ex) {
+				AppLogger.warning("Falha ao salvar atalhos de teclado", ex);
+				if (statusBar != null) {
+					statusBar.setText(" Aviso: não foi possível salvar os atalhos: " + ex.getMessage());
+				}
+			}
+		});
+	}
+
+	/**
+	 * Dicas que mostram atalhos mas nao estao ligadas direto a uma acao
+	 * (icones do rail, "Recolher painel") — refeitas a partir das acoes para
+	 * acompanhar os atalhos trocados pelo usuario.
+	 */
+	private void refreshShortcutHints() {
+		if (iconRail != null) {
+			iconRail.anchorFor("objetos").setToolTipText(withShortcut("Objetos", "objetos"));
+			iconRail.anchorFor("sqls").setToolTipText(withShortcut("SQLs abertos", "sqls"));
+			iconRail.anchorFor("favoritos").setToolTipText(withShortcut("Favoritos", "favoritos"));
+			iconRail.anchorFor("historico").setToolTipText(withShortcut("Histórico", "historico"));
+		}
+		if (sidePanel != null) {
+			sidePanel.setCollapseHint(actions.get("sidePanel").shortcutLabel());
+		}
+	}
+
+	/** "Rotulo (Ctrl+1)" com o atalho ATUAL da acao, ou so o rotulo se ela estiver sem atalho. */
+	private String withShortcut(String label, String actionId) {
+		String s = actions.get(actionId).shortcutLabel();
+		return s.isEmpty() ? label : label + " (" + s + ")";
+	}
+
+	/**
+	 * Mostra/recolhe uma secao do painel lateral (Ctrl+Shift+3..6) — o mesmo
+	 * que clicar no icone dela no rail. Se a barra lateral inteira estiver
+	 * escondida (Ctrl+Shift+B ou modo foco do editor), reabre e mostra a secao.
+	 */
+	private void toggleSideSection(String id) {
+		if (!leftSide.isVisible()) {
+			toggleSidebar();
+			sidePanel.show(id);
+			return;
+		}
+		sidePanel.activate(id);
 	}
 
 	/** Dialeto da conexao ativa SE conectada, senao {@code null}. */
@@ -1532,6 +1347,11 @@ public class MainWindow extends JFrame {
 		compact.addActionListener(a -> toggleCompactMode());
 		menu.add(compact);
 
+		JCheckBoxMenuItem frame = new JCheckBoxMenuItem("Contorno colorido do ambiente nas abas", environmentFrame);
+		frame.setToolTipText("Linha fina na cor do ambiente (DEV/HML/PROD) em volta da área de cada conexão.");
+		frame.addActionListener(a -> toggleEnvironmentFrame());
+		menu.add(frame);
+
 		JMenu zoomMenu = new JMenu("Zoom");
 		for (int i = 0; i < ZOOM_LEVELS.length; i++) {
 			int idx = i;
@@ -1546,7 +1366,7 @@ public class MainWindow extends JFrame {
 			zoomMenu.add(item);
 		}
 		zoomMenu.addSeparator();
-		JMenuItem reset = new JMenuItem("Redefinir (Ctrl+0)");
+		JMenuItem reset = new JMenuItem(withShortcut("Redefinir", "zoomReset"));
 		reset.addActionListener(a -> resetZoom());
 		zoomMenu.add(reset);
 		menu.add(zoomMenu);
@@ -1575,20 +1395,21 @@ public class MainWindow extends JFrame {
 
 		menu.addSeparator();
 		menu.add(formatMenuHeader("Conexão"));
-		JCheckBoxMenuItem keepAlive = new JCheckBoxMenuItem("Manter conexão viva (keep-alive)", keepAliveEnabled);
-		keepAlive.setToolTipText("Roda um SELECT de teste a cada " + keepAliveIntervalLabel() + " de ociosidade, "
+		JCheckBoxMenuItem keepAliveItem = new JCheckBoxMenuItem("Manter conexão viva (keep-alive)", keepAlive.isEnabled());
+		keepAliveItem.setToolTipText("Roda um SELECT de teste a cada " + keepAlive.intervalLabel() + " de ociosidade, "
 				+ "só nas conexões que já estão abertas, pra evitar que caiam por inatividade.");
-		keepAlive.addActionListener(a -> toggleKeepAlive());
-		menu.add(keepAlive);
+		keepAliveItem.addActionListener(a -> keepAlive.toggle());
+		menu.add(keepAliveItem);
 
-		JMenuItem keepAliveInterval = new JMenuItem("Intervalo do keep-alive... (" + keepAliveIntervalLabel() + ")");
-		keepAliveInterval.addActionListener(a -> configureKeepAliveInterval());
+		JMenuItem keepAliveInterval = new JMenuItem("Intervalo do keep-alive... (" + keepAlive.intervalLabel() + ")");
+		keepAliveInterval.addActionListener(a -> keepAlive.configureInterval());
 		menu.add(keepAliveInterval);
 
 		menu.addSeparator();
 		menu.add(formatMenuHeader("Aplicativo"));
+		menu.add(actions.menuItem("shortcuts"));
 		JMenuItem checkUpdates = new JMenuItem("Verificar atualizações...");
-		checkUpdates.addActionListener(a -> checkForUpdates(true));
+		checkUpdates.addActionListener(a -> updates.checkNow());
 		menu.add(checkUpdates);
 
 		return menu;
@@ -1649,7 +1470,7 @@ public class MainWindow extends JFrame {
 	/** Cabecalho de secao do menu de formatacao — mesmo estilo de "OBJETOS"/"CONEXOES" do resto da IDE. */
 	private JComponent formatMenuHeader(String text) {
 		JLabel label = sectionHeader(text);
-		label.setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
+		label.setBorder(BorderFactory.createEmptyBorder(Spacing.XS, Spacing.MD, Spacing.XS, Spacing.MD));
 		return label;
 	}
 
@@ -1740,7 +1561,7 @@ public class MainWindow extends JFrame {
 		panel.add(combo, BorderLayout.CENTER);
 		panel.setPreferredSize(new Dimension(420, 70));
 
-		int opt = JOptionPane.showConfirmDialog(this, panel, "Escolher fonte do editor", JOptionPane.OK_CANCEL_OPTION,
+		int opt = Avisos.confirmar(this, panel, "Escolher fonte do editor", JOptionPane.OK_CANCEL_OPTION,
 				JOptionPane.PLAIN_MESSAGE);
 		if (opt != JOptionPane.OK_OPTION) {
 			return;
@@ -1813,32 +1634,47 @@ public class MainWindow extends JFrame {
 	 * (reaproveitando {@link #toggleSidebar()}/{@link #toggleResults()}, as
 	 * mesmas acoes ja usadas por Ctrl+Shift+B/Ctrl+J) para a aba de SQL ocupar a
 	 * janela inteira — chamado pelo botao "Expandir" da barra de acoes
-	 * rapidas do editor (ver {@code SqlEditorPane#buildBreadcrumbBar}).
+	 * rapidas do editor (ver {@code SqlEditorPane#buildBreadcrumbBar}) e pelo
+	 * atalho Ctrl+Shift+1 (acao "editorFocus").
 	 * Alternar de novo (em QUALQUER aba, o estado e da janela, nao da aba)
 	 * desfaz, restaurando so o que este modo escondeu — se o usuario ja
 	 * tinha os resultados fechados por conta propria ANTES de expandir, eles
 	 * continuam fechados depois de recolher.
 	 */
 	private void toggleEditorFocusMode() {
-		if (!editorFocusMode) {
+		// Decide pelo que esta NA TELA, nao so pelo sinal editorFocusMode: o
+		// layout pode ter mudado por fora depois de expandir (executar uma
+		// query reabre os resultados, Ctrl+B/Ctrl+J, clique no rail...) e o
+		// sinal ficava velho — o atalho entao "so expandia" (bug relatado pelo
+		// usuario). Expandido = rail E resultados escondidos.
+		boolean expandedNow = !leftSide.isVisible() && (resultsArea == null || !resultsArea.isVisible());
+		if (!expandedNow) {
 			editorFocusHadSidebar = leftSide.isVisible();
 			editorFocusHadResults = resultsArea != null && resultsArea.isVisible();
-			if (editorFocusHadSidebar) {
+			if (leftSide.isVisible()) {
 				toggleSidebar();
 			}
-			if (editorFocusHadResults) {
-				toggleResults();
+			if (resultsArea != null && resultsArea.isVisible()) {
+				setResultsVisible(false);
 			}
 			editorFocusMode = true;
 		} else {
-			if (editorFocusHadSidebar && !leftSide.isVisible()) {
+			// Volta ao que havia antes de expandir; se nao ha registro (ou
+			// antes ja estava tudo escondido), reabre os dois — recolher
+			// SEMPRE precisa ter efeito visivel.
+			boolean restoreSidebar = !editorFocusMode || editorFocusHadSidebar
+					|| !editorFocusHadResults;
+			boolean restoreResults = !editorFocusMode || editorFocusHadResults
+					|| !editorFocusHadSidebar;
+			if (restoreSidebar && !leftSide.isVisible()) {
 				toggleSidebar();
 			}
-			if (editorFocusHadResults && resultsArea != null && !resultsArea.isVisible()) {
-				toggleResults();
+			if (restoreResults && resultsArea != null) {
+				setResultsVisible(true);
 			}
 			editorFocusMode = false;
 		}
+		focusEditor();
 	}
 
 	/**
@@ -1846,10 +1682,11 @@ public class MainWindow extends JFrame {
 	 * o divisor central quase todo para o lado dos resultados (sem esconder
 	 * o editor de vez — so sobra uma faixa minima dele) — chamado pelo
 	 * botao "Expandir" do cabecalho de RESULTADOS (ver
-	 * {@code #buildResultsArea}). Mesma logica de restaurar SO o que este
+	 * {@code #buildResultsArea}) e pelo atalho Ctrl+Shift+2 (acao
+	 * "resultsFocus"). Mesma logica de restaurar SO o que este
 	 * modo mexeu, ver {@link #toggleEditorFocusMode}.
 	 */
-	public void toggleResultsFocusMode() {
+	private void toggleResultsFocusMode() {
 		if (!resultsFocusMode) {
 			resultsFocusHadSidebar = leftSide.isVisible();
 			resultsFocusPrevDividerLoc = centerSplit.getDividerLocation();
@@ -1877,6 +1714,11 @@ public class MainWindow extends JFrame {
 		focusEditor();
 	}
 
+	/** Acao "Expandir/recolher resultados" (Ctrl+Shift+2) — ligada ao botao do cabecalho dos resultados. */
+	public javax.swing.Action resultsFocusAction() {
+		return actions.get("resultsFocus");
+	}
+
 	private void focusEditor() {
 		SqlEditorPane editor = currentEditor();
 		if (editor != null) {
@@ -1886,8 +1728,11 @@ public class MainWindow extends JFrame {
 
 	/**
 	 * Atalhos globais: Ctrl+B (painel lateral), Ctrl+Shift+B (rail + painel),
-	 * Ctrl+1..4 (secoes do painel lateral), Ctrl+J (resultados), Ctrl +/-/0
-	 * (zoom da UI), Ctrl+K (busca de objetos).
+	 * Ctrl+1..4 (abrem as secoes do painel lateral), Ctrl+J (resultados),
+	 * Ctrl+Shift+1/2 (expandir/recolher editor/resultados), Ctrl+Shift+3..6
+	 * (mostrar/recolher cada secao do painel lateral), Ctrl +/-/0 (zoom da
+	 * UI), Ctrl+K (busca de objetos). Os das acoes podem ser trocados pelo
+	 * usuario (ver {@link #openShortcutsDialog}).
 	 */
 	private void registerWindowShortcuts() {
 		JComponent rp = getRootPane();
@@ -2024,6 +1869,7 @@ public class MainWindow extends JFrame {
 	private void applyZoomFont(int index) {
 		zoomIndex = clampZoomIndex(index);
 		captureBaseFont();
+		Typography.setZoom(currentScale());
 		float newSize = Math.round(baseDefaultFont.getSize2D() * (float) currentScale());
 		UIManager.put("defaultFont", baseDefaultFont.deriveFont(newSize));
 		FlatLaf.updateUI();
@@ -2055,6 +1901,16 @@ public class MainWindow extends JFrame {
 	}
 
 	// ---------- Modo compacto ----------
+
+	/** Liga/desliga o contorno colorido do ambiente em volta de cada conexao (ver {@link #applyEnvironmentFrame}). */
+	private void toggleEnvironmentFrame() {
+		environmentFrame = !environmentFrame;
+		refreshConnectionTabDots(); // reaplica (ou remove) a moldura de todas as conexoes abertas
+		saveUiState();
+		if (statusBar != null) {
+			statusBar.setText(environmentFrame ? " Contorno do ambiente ativado." : " Contorno do ambiente desativado.");
+		}
+	}
 
 	private void toggleCompactMode() {
 		compactMode = !compactMode;
@@ -2151,13 +2007,13 @@ public class MainWindow extends JFrame {
 		try {
 			UiPreferences.State d = UiPreferences.State.defaults();
 			uiPrefsStore.save(new UiPreferences.State(sidebarOnRight, resultsVertical, zoomIndex, compactMode,
-					keepAliveEnabled, keepAliveIntervalMs / 1000, rowSpacingIndex,
+					keepAlive.isEnabled(), keepAlive.intervalSeconds(), rowSpacingIndex,
 					sidePanel != null ? sidePanel.mode().name() : d.sidePanelMode(),
 					sidePanel != null ? sidePanel.current() : d.sidePanelSection(),
 					sidePanel != null ? sidePanel.dockedOpen() : d.sidePanelOpen(),
 					sidePanel != null ? sidePanel.dockWidth() : d.sidePanelWidth(),
 					sidePanel != null ? sidePanel.windowBounds() : d.sidePanelWindowBounds(),
-					navPopup.userResizedSize));
+					navPopup.userResizedSize, environmentFrame));
 		} catch (Exception ex) {
 			AppLogger.warning("Falha ao salvar preferências de UI", ex);
 			if (statusBar != null) {
@@ -2241,7 +2097,7 @@ public class MainWindow extends JFrame {
 		} else if (activeWorkspace != null && activeWorkspace.profile() != null && activeWorkspace.mgr().isConnected()) {
 			connectionDot = ConnectionsPanel.statusDot(colorForWorkspace(activeWorkspace.name()));
 		} else {
-			connectionDot = ConnectionsPanel.statusDot(new Color(0xC4C9D1));
+			connectionDot = ConnectionsPanel.statusDot(GridTheme.STATUS_DISCONNECTED);
 		}
 		if (connectingWorkspaceName != null) {
 			tooltip = "Conectando a " + connectingWorkspaceName + "...";
@@ -2287,6 +2143,9 @@ public class MainWindow extends JFrame {
 			// com bolinhas de cores diferentes.
 			ScriptState state = (c instanceof SqlEditorPane sep) ? scriptState(sep) : ScriptState.IDLE;
 			editorTabs.setIconAt(i, state == ScriptState.IDLE ? connectionDot : state.icon());
+			// Nome completo da aba no inicio da dica: com largura fixa, nomes
+			// longos aparecem cortados com "..." no titulo.
+			tabTooltip = editorTabs.getTitleAt(i) + "   ·   " + tabTooltip;
 			editorTabs.setToolTipTextAt(i, state.label() == null ? tabTooltip : state.label() + "   ·   " + tabTooltip);
 		}
 		refreshSqlEditorsCount();
@@ -2398,11 +2257,15 @@ public class MainWindow extends JFrame {
 	 * sublinhado do script ativo na mesma cor — trabalhando em PROD, o editor
 	 * inteiro fica contornado (em tom suave) de vermelho, nao so a aba la em
 	 * cima. Sem borda no topo: ali a moldura encosta na fileira de abas de
-	 * conexao. Editor e resultados continuam neutros.
+	 * conexao. Editor e resultados continuam neutros. A moldura so aparece
+	 * com {@link #environmentFrame} ligado (desligado por padrao); o
+	 * sublinhado da aba ativa continua sempre na cor do ambiente.
 	 */
 	private void applyEnvironmentFrame(Conexao w, Environment env) {
 		if (w.ownPanel != null) {
-			w.ownPanel.setBorder(BorderFactory.createMatteBorder(0, 1, 1, 1, softEnvironmentColor(env, FRAME_STRENGTH)));
+			w.ownPanel.setBorder(environmentFrame
+					? BorderFactory.createMatteBorder(0, 1, 1, 1, softEnvironmentColor(env, FRAME_STRENGTH))
+					: null);
 		}
 		if (w.ownEditorTabs != null) {
 			w.ownEditorTabs.putClientProperty("FlatLaf.style", underlineStyle(env));
@@ -2422,7 +2285,7 @@ public class MainWindow extends JFrame {
 			}
 			Conexao w = workspaceForPanel(c);
 			if (w == null || w.profile() == null) {
-				connectionTabs.setIconAt(i, ConnectionsPanel.statusDot(new Color(0xC4C9D1)));
+				connectionTabs.setIconAt(i, ConnectionsPanel.statusDot(GridTheme.STATUS_DISCONNECTED));
 				continue;
 			}
 			Environment env = w.profile().environment();
@@ -2440,7 +2303,7 @@ public class MainWindow extends JFrame {
 			} else if (w.mgr().isConnected()) {
 				dot = ConnectionsPanel.statusDot(colorForWorkspace(w.name()));
 			} else {
-				dot = ConnectionsPanel.statusDot(new Color(0xC4C9D1));
+				dot = ConnectionsPanel.statusDot(GridTheme.STATUS_DISCONNECTED);
 			}
 			connectionTabs.setIconAt(i, env == Environment.DEVELOPMENT ? dot
 					: new ChipIcon(dot, env.badge(), ConnectionStatusCard.badgeColor(env)));
@@ -2533,7 +2396,7 @@ public class MainWindow extends JFrame {
 	private String askNewPassword(ConnectionProfile profile, String reason) {
 		DatabaseDialect dialect = driverRegistry.driverFor(profile.provider());
 		if (!dialect.supportsOwnPasswordChange()) {
-			JOptionPane.showMessageDialog(this, "Este tipo de banco não tem senha de usuário para alterar.",
+			Avisos.mensagem(this, "Este tipo de banco não tem senha de usuário para alterar.",
 					"Alterar senha", JOptionPane.INFORMATION_MESSAGE);
 			return null;
 		}
@@ -2552,7 +2415,7 @@ public class MainWindow extends JFrame {
 		connectionsPanel.updateSavedPassword(profile.name(), fresh);
 		if (verifyProblem[0] != null) {
 			AppLogger.warning("Senha trocada, mas o teste de login com a nova senha falhou: " + verifyProblem[0], null);
-			JOptionPane.showMessageDialog(this,
+			Avisos.mensagem(this,
 					"A senha foi alterada no servidor, mas o teste de login com a nova senha falhou:\n"
 							+ verifyProblem[0] + "\n\nGuarde a nova senha; se o problema continuar, confira com o"
 							+ " administrador do banco.",
@@ -2735,7 +2598,7 @@ public class MainWindow extends JFrame {
 		sqlEditorsListScroll.setBorder(BorderFactory.createEmptyBorder());
 		sqlEditorsPanel = new JPanel(new BorderLayout(0, 4));
 		sqlEditorsPanel.setOpaque(false);
-		sqlEditorsPanel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+		sqlEditorsPanel.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
 		sqlEditorsPanel.add(sqlEditorsRow, BorderLayout.NORTH);
 		sqlEditorsPanel.add(sqlEditorsListScroll, BorderLayout.CENTER);
 
@@ -2799,10 +2662,8 @@ public class MainWindow extends JFrame {
 		iconRail.setPanelOpen(sidePanel.isOpen());
 		iconRail.setCompact(compactMode);
 		iconRail.onSelect(this::onRailItemSelected);
-		iconRail.anchorFor("objetos").setToolTipText("Objetos (Ctrl+1)");
-		iconRail.anchorFor("sqls").setToolTipText("SQLs abertos (Ctrl+2)");
-		iconRail.anchorFor("favoritos").setToolTipText("Favoritos (Ctrl+3)");
-		iconRail.anchorFor("historico").setToolTipText("Histórico (Ctrl+4)");
+		// Dicas com atalho (Objetos, SQLs...) vem de #refreshShortcutHints,
+		// chamado em #buildUi logo depois de #registerActions.
 		iconRail.anchorFor("ferramentas").setToolTipText("Ferramentas administrativas do servidor");
 		return iconRail;
 	}
@@ -3221,7 +3082,7 @@ public class MainWindow extends JFrame {
 		public Component getListCellRendererComponent(JList<?> list, Object value, int index, boolean isSelected,
 				boolean cellHasFocus) {
 			super.getListCellRendererComponent(list, value, index, isSelected, cellHasFocus);
-			setBorder(BorderFactory.createEmptyBorder(4, 12, 4, 12));
+			setBorder(BorderFactory.createEmptyBorder(Spacing.XS, Spacing.MD, Spacing.XS, Spacing.MD));
 			setIconTextGap(10);
 			boolean hovered = !isSelected && index == TreeHoverTracker.hoverRow(list);
 			if (hovered) {
@@ -3301,11 +3162,13 @@ public class MainWindow extends JFrame {
 		// botao "Executar" da barra logo acima, mesmo os dois partindo de
 		// x=0 no layout. Zerar o inset alinha a aba com a barra de ferramentas.
 		pane.putClientProperty("JTabbedPane.tabAreaInsets", new Insets(0, 0, 0, 0));
-		// Mesma largura minima das abas de Resultados (ver resultTabs abaixo)
-		// — sem isto, abrir varias queries deixava as abas do editor
-		// afinarem muito mais que as de Resultados, uma inconsistencia de
-		// tamanho entre as duas areas de abas mais usadas do app.
-		pane.putClientProperty("JTabbedPane.minimumTabWidth", 96);
+		// Largura FIXA (minimo = maximo) para todas as abas de script ficarem
+		// uniformes (pedido do usuario): nome curto nao deixa a aba estreita,
+		// nome longo e cortado com "..." e aparece inteiro na dica (ver
+		// #updateWorkspaceContextBar). A aba "+" sobrescreve isso so pra ela
+		// (ver #addPlusTab).
+		pane.putClientProperty("JTabbedPane.minimumTabWidth", SCRIPT_TAB_WIDTH);
+		pane.putClientProperty("JTabbedPane.maximumTabWidth", SCRIPT_TAB_WIDTH);
 		pane.putClientProperty("JTabbedPane.tabClosable", true);
 		pane.putClientProperty("JTabbedPane.tabCloseCallback",
 				(BiConsumer<JTabbedPane, Integer>) (k, index) -> closeQueryTab(index));
@@ -3369,9 +3232,12 @@ public class MainWindow extends JFrame {
 		// Sublinhado (nao "cartao"): o estilo cartao desenhava um contorno
 		// proprio em volta da area, que somado a moldura do ambiente (ver
 		// #applyEnvironmentFrame) virava linha dupla e pesada.
-		// Nomes de conexao longos nao empurram as outras abas para fora: o
-		// nome completo fica na dica.
-		connectionTabs.putClientProperty("JTabbedPane.maximumTabWidth", 320);
+		// Largura FIXA (minimo = maximo) para as abas de conexao ficarem
+		// uniformes (pedido do usuario): nome longo e cortado com "..." e o
+		// nome completo fica na dica. A aba "+" (Conectar) sobrescreve isso so
+		// pra ela (ver plusDummy abaixo).
+		connectionTabs.putClientProperty("JTabbedPane.minimumTabWidth", CONNECTION_TAB_WIDTH);
+		connectionTabs.putClientProperty("JTabbedPane.maximumTabWidth", CONNECTION_TAB_WIDTH);
 		// Sem override de tabType aqui: herda "underlined" do FlatLaf.properties
 		// (redesenho "novo e leve", Fase 6) — mesma linguagem visual do
 		// restante das abas do app.
@@ -3418,6 +3284,7 @@ public class MainWindow extends JFrame {
 		// verdade sempre ANTES dela (ver #ensureConnectionTab).
 		JPanel plusDummy = new JPanel();
 		plusDummy.putClientProperty("JTabbedPane.tabClosable", false);
+		compactPlusTab(plusDummy);
 		connectionPlusTab = plusDummy;
 		// Guardado com switchingConnectionTab: esta e a PRIMEIRA aba (0->1),
 		// e o JTabbedPane seleciona (e dispara ChangeEvent) automaticamente
@@ -3453,7 +3320,7 @@ public class MainWindow extends JFrame {
 		// #buildUi), ganhando a largura da sidebar tambem — ver
 		// #buildToolbar.
 		JPanel panel = new JPanel(new BorderLayout());
-		panel.setBorder(BorderFactory.createEmptyBorder(0, 0, 4, 0));
+		panel.setBorder(BorderFactory.createEmptyBorder(0, 0, Spacing.XS, 0));
 		panel.add(connectionTabs, BorderLayout.CENTER);
 		return panel;
 	}
@@ -3575,7 +3442,7 @@ public class MainWindow extends JFrame {
 		if (w == null || SCRATCH.equals(w.name())) {
 			return;
 		}
-		int ok = JOptionPane.showConfirmDialog(this,
+		int ok = Avisos.confirmar(this,
 				"Fechar a conexão \"" + w.name() + "\"?\n\nOs terminais desta conexão serão fechados — o SQL de cada "
 						+ "aba continua salvo e volta a aparecer da próxima vez que você conectar.",
 				"Fechar conexão", JOptionPane.YES_NO_OPTION);
@@ -3681,7 +3548,7 @@ public class MainWindow extends JFrame {
 		final SqlEditorPane[] holder = new SqlEditorPane[1];
 		SqlEditorPane pane = new SqlEditorPane(tabId, completionProvider, this::onRun, this::currentSqlFormatter,
 				formatState.editorFontFamily(), () -> currentSchema, objectExplorer::openEditorObject, objectExplorer::navigateBack,
-				this::toggleEditorFocusMode,
+				actions.get("editorFocus"),
 				anchor -> showTabOptionsMenu(holder[0], anchor));
 		holder[0] = pane;
 		pane.setSchema(schema);
@@ -3815,9 +3682,10 @@ public class MainWindow extends JFrame {
 			return;
 		}
 		String current = editorTabs.getTitleAt(i);
-		String name = JOptionPane.showInputDialog(this, "Novo nome da aba:", current);
+		String name = Avisos.perguntar(this, "Novo nome da aba:", current);
 		if (name != null && !name.trim().isEmpty()) {
 			editorTabs.setTitleAt(i, name.trim());
+			updateWorkspaceContextBar(); // dica da aba mostra o nome completo
 			scheduleSave();
 		}
 	}
@@ -3863,10 +3731,26 @@ public class MainWindow extends JFrame {
 		scheduleSave();
 	}
 
+	/** Largura fixa de cada aba de conexao (ver {@link #buildEditorArea}). */
+	private static final int CONNECTION_TAB_WIDTH = 200;
+	/** Largura fixa de cada aba de script SQL (ver {@link #newTerminalTabsPane}). */
+	private static final int SCRIPT_TAB_WIDTH = 150;
+
+	/**
+	 * A aba "+" nao segue a largura fixa das outras: fica so do tamanho do
+	 * proprio icone/texto (propriedade por aba do FlatLaf, posta no conteudo
+	 * dela, vale mais que a da tira inteira).
+	 */
+	private static void compactPlusTab(JComponent tabContent) {
+		tabContent.putClientProperty("JTabbedPane.minimumTabWidth", 0);
+		tabContent.putClientProperty("JTabbedPane.maximumTabWidth", 0);
+	}
+
 	/** Adiciona a aba "+" (conteudo vazio, pequena e nao fechavel) ao final. */
 	private void addPlusTab() {
 		JPanel dummy = new JPanel();
 		dummy.putClientProperty("JTabbedPane.tabClosable", false);
+		compactPlusTab(dummy);
 		plusTab = dummy;
 		editorTabs.addTab("+", dummy);
 		editorTabs.setToolTipTextAt(editorTabs.indexOfComponent(dummy), "Nova query");
@@ -4535,11 +4419,9 @@ public class MainWindow extends JFrame {
 			sidePanel.refreshTheme();
 		}
 		styleRunButton();
-		// Mesmo motivo: UpdateBanner tem setBackground/setBorder proprios
+		// Mesmo motivo: a faixa de atualizacao tem setBackground/setBorder proprios
 		// (ver seu javadoc), fora do alcance do FlatLaf.updateUI().
-		if (updateBanner != null) {
-			updateBanner.refreshTheme();
-		}
+		updates.refreshTheme();
 		// FlatLaf.updateUI() so atualiza componentes Swing PADRAO (botoes,
 		// paineis, arvore etc.) — a grade de resultados e o editor SQL pintam
 		// sozinhos, lendo paletas proprias (ver GridTheme e
@@ -4605,7 +4487,7 @@ public class MainWindow extends JFrame {
 		final Conexao ws = (existing != null) ? existing
 				: new Conexao(target.name(), target, new ConnectionManager(driverRegistry.driverFor(target.provider())));
 
-		new SwingWorker<Object, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<Object, Void>() {
 			@Override
 			protected Object doInBackground() throws Exception {
 				ws.mgr.open(target);
@@ -4694,7 +4576,7 @@ public class MainWindow extends JFrame {
 					}
 					String hint = dialect.expiredPasswordHint();
 					if (hint != null && com.nureal.ide.dialeto.PasswordChangeCapability.looksLikeAuthFailure(ex)) {
-						showError("Falha ao conectar", new SQLException(rootMessage(ex) + "\n\n" + hint, ex));
+						showError("Falha ao conectar", new SQLException(Avisos.causaRaiz(ex) + "\n\n" + hint, ex));
 					} else {
 						showError("Falha ao conectar", ex);
 					}
@@ -4706,7 +4588,7 @@ public class MainWindow extends JFrame {
 					ensureScratchTabFallback();
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/**
@@ -4722,7 +4604,7 @@ public class MainWindow extends JFrame {
 		if (w == null || !w.mgr.isConnected()) {
 			return;
 		}
-		int ok = JOptionPane.showConfirmDialog(this,
+		int ok = Avisos.confirmar(this,
 				"Desconectar de \"" + profile.name() + "\"?",
 				"Desconectar", JOptionPane.YES_NO_OPTION);
 		if (ok != JOptionPane.YES_OPTION) {
@@ -4767,7 +4649,7 @@ public class MainWindow extends JFrame {
 		// Esquema ja visitado nesta sessao: reaproveita os metadados em memoria
 		// (troca instantanea entre esquemas); "Atualizar" continua recarregando.
 		final SchemaInfo cached = (activeWorkspace != null) ? activeWorkspace.loadedSchemas.get(schemaName) : null;
-		new SwingWorker<SchemaInfo, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<SchemaInfo, Void>() {
 			@Override
 			protected SchemaInfo doInBackground() throws Exception {
 				Connection conn = mgr.getConnection();
@@ -4837,7 +4719,7 @@ public class MainWindow extends JFrame {
 					statusBar.setText(" Erro ao abrir esquema");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/**
@@ -4869,7 +4751,7 @@ public class MainWindow extends JFrame {
 		scroll.setBorder(BorderFactory.createEmptyBorder());
 
 		Object[] options = { "Executar mesmo assim", "Cancelar" };
-		int opt = JOptionPane.showOptionDialog(this, scroll, "Confirmar execução de risco", JOptionPane.YES_NO_OPTION,
+		int opt = Avisos.opcoes(this, scroll, "Confirmar execução de risco", JOptionPane.YES_NO_OPTION,
 				JOptionPane.WARNING_MESSAGE, null, options, options[1]);
 		return opt == 0;
 	}
@@ -4910,7 +4792,7 @@ public class MainWindow extends JFrame {
 		scroll.setPreferredSize(new Dimension(560, 220));
 		scroll.setBorder(BorderFactory.createEmptyBorder());
 		Object[] options = { "Executar em produção", "Cancelar" };
-		int opt = JOptionPane.showOptionDialog(this, scroll, "Confirmar escrita em PRODUÇÃO",
+		int opt = Avisos.opcoes(this, scroll, "Confirmar escrita em PRODUÇÃO",
 				JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE, null, options, options[1]);
 		return opt == 0;
 	}
@@ -4941,7 +4823,7 @@ public class MainWindow extends JFrame {
 				+ "Base:    " + profile.name() + "  (" + profile.host() + ")\n"
 				+ "Schema:  " + schemaLabel
 				+ "\n\nConectar agora e executar a instrução desta aba?";
-		int opt = JOptionPane.showConfirmDialog(this, message, "Não conectado",
+		int opt = Avisos.confirmar(this, message, "Não conectado",
 				JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 		if (opt == JOptionPane.YES_OPTION) {
 			statusBar.setText(" Conectando a " + profile.name() + " para executar...");
@@ -5002,7 +4884,7 @@ public class MainWindow extends JFrame {
 			return null;
 		}
 		if (profiles.isEmpty()) {
-			int create = JOptionPane.showConfirmDialog(this,
+			int create = Avisos.confirmar(this,
 					"Você ainda não tem nenhuma conexão salva.\n\nCriar uma agora?",
 					"Nenhuma conexão salva", JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 			if (create == JOptionPane.YES_OPTION) {
@@ -5339,7 +5221,7 @@ public class MainWindow extends JFrame {
 			return;
 		}
 		ConexaoAtivaPort mgr = ws.mgr;
-		new SwingWorker<List<SchemaInfo>, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<List<SchemaInfo>, Void>() {
 			@Override
 			protected List<SchemaInfo> doInBackground() throws Exception {
 				List<SchemaInfo> loaded = new ArrayList<>();
@@ -5362,11 +5244,15 @@ public class MainWindow extends JFrame {
 					AppLogger.fine("Não foi possível pre-carregar esquemas citados: " + ex.getMessage(), ex);
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/** Roda de fato as instrucoes SQL da aba {@code editor} — ver {@link #onRun}. */
 	private void runStatements(SqlEditorPane editor) {
+		// Onde esta, no editor, o SQL que vai rodar — para destacar em
+		// vermelho o ponto do erro quando ele voltar (ver #showErrorInEditor).
+		final String runSql = editor.currentSql();
+		final int runOffset = editor.currentSqlOffset();
 		final List<String> statements = statementsToRun(editor);
 		if (statements == null) {
 			return;
@@ -5455,6 +5341,7 @@ public class MainWindow extends JFrame {
 					List<QueryResult> finished = get();
 					lastRunFailed.put(editor, finished.stream().anyMatch(QueryResult::error));
 					handleStatementResults(editor, statements, finished);
+					showErrorInEditor(editor, statements, finished, runSql, runOffset);
 					if (exec != null && exec.reconnected) {
 						// Discreto: a instrucao rodou normalmente; so registra
 						// que a conexao tinha caido e foi renovada sozinha.
@@ -5569,7 +5456,7 @@ public class MainWindow extends JFrame {
 			}
 		}
 		if (badDate != null) {
-			JOptionPane.showMessageDialog(this,
+			Avisos.mensagem(this,
 					"Encontrei uma data sem aspas: \"" + badDate + "\".\n\n"
 							+ "Sem aspas isso NÃO e uma data para o banco — e uma subtracao numérica "
 							+ "(ex.: 2026 - 07 - 08 = 2011), que muda o resultado da consulta sem "
@@ -5592,9 +5479,10 @@ public class MainWindow extends JFrame {
 
 	/** Estado da UI ANTES de disparar o SwingWorker: fecha cursores antigos, reabre resultados, desabilita "Executar". */
 	private void prepareForExecution(SqlEditorPane editor, List<String> statements) {
+		editor.clearExecutionError();
 		if (activeWorkspace != null) {
 			// Atividade de verdade: reseta a contagem de ociosidade do
-			// keep-alive (ver pingKeepAlive) — acabou de rodar algo, nao
+			// keep-alive (ver KeepAliveController) — acabou de rodar algo, nao
 			// precisa de um SELECT 1 de teste tao cedo.
 			activeWorkspace.setLastActivityMillis(System.currentTimeMillis());
 		}
@@ -5610,6 +5498,42 @@ public class MainWindow extends JFrame {
 		boolean usingSelection = editor.hasSelection();
 		statusBar.setText(" Executando " + statements.size() + " instrucao(oes)"
 				+ (usingSelection ? "  —  ATENÇÃO: rodando apenas a SELEÇÃO" : "") + "...");
+	}
+
+	/**
+	 * Destaca em vermelho, no editor, onde o banco acusou o erro (estilo
+	 * PL/SQL Developer) — ver {@link SqlErrorLocator}. As instrucoes sao
+	 * trechos do SQL executado, em ordem, entao a posicao de cada uma sai de
+	 * um indexOf sequencial. Se o texto mudou enquanto rodava, nao marca nada
+	 * (o trecho ja nao corresponderia).
+	 */
+	private void showErrorInEditor(SqlEditorPane editor, List<String> statements, List<QueryResult> results,
+			String runSql, int runOffset) {
+		int failed = SqlErrorLocator.failedStatementIndex(statements, results);
+		if (failed < 0 || runSql == null) {
+			return;
+		}
+		int from = 0;
+		int stmtStart = -1;
+		for (int i = 0; i <= failed; i++) {
+			int at = runSql.indexOf(statements.get(i), from);
+			if (at < 0) {
+				return;
+			}
+			stmtStart = at;
+			from = at + statements.get(i).length();
+		}
+		String stmt = statements.get(failed);
+		int docStart = runOffset + stmtStart;
+		String now = editor.fullText();
+		if (docStart < 0 || docStart + stmt.length() > now.length() || !now.startsWith(stmt, docStart)) {
+			return;
+		}
+		String message = SqlErrorLocator.errorMessage(results);
+		int[] range = SqlErrorLocator.locate(stmt, message);
+		int a = docStart + (range != null ? range[0] : 0);
+		int b = docStart + (range != null ? range[1] : stmt.length());
+		editor.showExecutionError(a, b, message);
 	}
 
 	/** Trata o resultado final (thread da UI, {@code SwingWorker#done}): guarda na aba, redesenha se ainda ativa, atualiza historico/arvore. */
@@ -5646,7 +5570,7 @@ public class MainWindow extends JFrame {
 		if (ws == null || !ws.mgr.isConnected()) {
 			return;
 		}
-		new SwingWorker<List<String>, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<List<String>, Void>() {
 			@Override
 			protected List<String> doInBackground() throws Exception {
 				return ws.mgr.dialect().listSchemas(ws.mgr.getConnection());
@@ -5666,7 +5590,7 @@ public class MainWindow extends JFrame {
 					// fluxo do usuario por causa disso.
 				}
 			}
-		}.execute();
+		});
 	}
 
 	// ---------- Queries salvas (biblioteca gerenciada pelo app — ver SavedQueryStore) ----------
@@ -5723,7 +5647,7 @@ public class MainWindow extends JFrame {
 			} else {
 				int idx = editorTabs.indexOfComponent(editor);
 				String suggested = (idx >= 0) ? editorTabs.getTitleAt(idx) : "";
-				String title = JOptionPane.showInputDialog(this, "Nome da query:", suggested);
+				String title = Avisos.perguntar(this, "Nome da query:", suggested);
 				if (title == null || title.trim().isEmpty()) {
 					return;
 				}
@@ -5930,7 +5854,7 @@ public class MainWindow extends JFrame {
 
 	public void doExport(List<ExcelExporter.TableSheet> sheets, File file) {
 		statusBar.setText(" Exportando para " + file.getName() + "...");
-		new SwingWorker<Void, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<Void, Void>() {
 			@Override
 			protected Void doInBackground() throws Exception {
 				ExcelExporter.export(sheets, file);
@@ -5948,12 +5872,12 @@ public class MainWindow extends JFrame {
 					statusBar.setText(" Erro ao exportar");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/** Apos exportar, pergunta se deseja abrir o arquivo no aplicativo padrao. */
 	private void askToOpen(File file) {
-		int opt = JOptionPane.showConfirmDialog(this,
+		int opt = Avisos.confirmar(this,
 				"Exportação concluída:\n" + file.getName() + "\n\nDeseja abrir o arquivo agora?", "Exportar para Excel",
 				JOptionPane.YES_NO_OPTION, JOptionPane.QUESTION_MESSAGE);
 		if (opt != JOptionPane.YES_OPTION) {
@@ -6007,7 +5931,7 @@ public class MainWindow extends JFrame {
 		JScrollPane scroll = new JScrollPane(area);
 		scroll.setPreferredSize(new Dimension(480, 160));
 		scroll.setBorder(BorderFactory.createEmptyBorder());
-		JOptionPane.showMessageDialog(this, scroll, title, JOptionPane.ERROR_MESSAGE);
+		Avisos.mensagem(this, scroll, title, JOptionPane.ERROR_MESSAGE);
 	}
 
 }

@@ -1,5 +1,9 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
@@ -288,7 +292,7 @@ public final class ConnectionEditDialog {
         if (hostValue.isEmpty()) {
             host.putClientProperty("JComponent.outline", "error");
             host.requestFocusInWindow();
-            JOptionPane.showMessageDialog(dialog, "Informe o host do servidor.",
+            Avisos.mensagem(dialog, "Informe o host do servidor.",
                     "Campo obrigatório", JOptionPane.WARNING_MESSAGE);
             return null;
         }
@@ -297,7 +301,7 @@ public final class ConnectionEditDialog {
         if (portValue == null) {
             port.putClientProperty("JComponent.outline", "error");
             port.requestFocusInWindow();
-            JOptionPane.showMessageDialog(dialog,
+            Avisos.mensagem(dialog,
                     "Porta inválida — use um número entre 1 e 65535 (ou deixe em branco para usar 3306).",
                     "Porta inválida", JOptionPane.WARNING_MESSAGE);
             return null;
@@ -309,7 +313,7 @@ public final class ConnectionEditDialog {
         }
 
         if (nameTaken != null && nameTaken.test(connName)) {
-            JOptionPane.showMessageDialog(dialog,
+            Avisos.mensagem(dialog,
                     "Já existe uma conexão chamada \"" + connName + "\".\nEscolha outro nome.",
                     "Nome duplicado", JOptionPane.WARNING_MESSAGE);
             // Destaque de erro nativo do FlatLaf (contorno vermelho) no
@@ -356,8 +360,9 @@ public final class ConnectionEditDialog {
             JPasswordField password, JDialog dialog, DriverRegistry driverRegistry,
             JComboBox<ProviderType> providerCombo) {
         JButton testButton = new JButton("Testar conexão");
+        Buttons.styleSecondary(testButton);
         JLabel testStatus = new JLabel(htmlStatus(" "));
-        testStatus.setFont(testStatus.getFont().deriveFont(Font.PLAIN, 11f));
+        testStatus.setFont(Typography.tamanho(testStatus.getFont(), Font.PLAIN, Typography.LEGENDA));
 
         JPanel testRow = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 4));
         testRow.setOpaque(false);
@@ -375,7 +380,7 @@ public final class ConnectionEditDialog {
                     "test", host.getText().trim(), parsePortLenient(port), schema.getText().trim(),
                     user.getText().trim(), new String(password.getPassword()), false, selectedProvider);
 
-            new SwingWorker<String, Void>() {
+            Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
                 @Override
                 protected String doInBackground() {
                     try {
@@ -404,7 +409,7 @@ public final class ConnectionEditDialog {
                     testButton.setEnabled(true);
                     repack(dialog);
                 }
-            }.execute();
+            });
         });
         return testRow;
     }

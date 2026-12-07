@@ -1,5 +1,7 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 
 import com.nureal.ide.conexao.ConnectionProfile;
@@ -31,7 +33,7 @@ public final class ConnectionDialog {
         // Centraliza na JANELA do chamador, nao no componente exato passado
         // (que pode ser um painel pequeno como ConnectionsPanel, nao a janela
         // inteira) — ver DialogUtil.
-        int result = JOptionPane.showConfirmDialog(
+        int result = Avisos.confirmar(
                 DialogUtil.owner(parent), panel, "Senha - " + profile.name(),
                 JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
 

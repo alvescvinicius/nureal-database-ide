@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.assistenteddl;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.editor.SqlEditorPane;
@@ -391,7 +395,7 @@ public final class DdlAssistantDialog {
                 } else if (existingColumnsTable != null && existingColumnsTable.getSelectedRow() >= 0) {
                     columnClipboard.duplicate(existingColumnsTable);
                 } else {
-                    JOptionPane.showMessageDialog(dialog,
+                    Avisos.mensagem(dialog,
                             "Selecione uma linha (nesta tabela ou em \"Colunas atuais\") para duplicar.",
                             "Duplicar coluna", JOptionPane.INFORMATION_MESSAGE);
                 }
@@ -538,7 +542,7 @@ public final class DdlAssistantDialog {
                 alreadyCovered.add(name);
                 added++;
             }
-            JOptionPane.showMessageDialog(dialog,
+            Avisos.mensagem(dialog,
                     added > 0 ? added + " chave(s) estrangeira(s) sugerida(s) — confira e ajuste antes de executar."
                             : "Nenhuma coluna \"*_id\" nova encontrada para sugerir (ou todas já tem FK).",
                     "Sugestao de chaves estrangeiras", JOptionPane.INFORMATION_MESSAGE);
@@ -671,7 +675,7 @@ public final class DdlAssistantDialog {
                 added++;
             }
             if (added == 0) {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         "Todas as FKs já tem um índice equivalente (ou não ha FK definida ainda).",
                         "Sugestao de índices", JOptionPane.INFORMATION_MESSAGE);
             }
@@ -686,7 +690,7 @@ public final class DdlAssistantDialog {
             suggestionsArea.setEditable(false);
             suggestionsArea.setLineWrap(true);
             suggestionsArea.setWrapStyleWord(true);
-            suggestionsArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            suggestionsArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar sugestoes");
             refresh.addActionListener(a -> refreshSuggestions());
             Buttons.styleSecondary(refresh);
@@ -729,7 +733,7 @@ public final class DdlAssistantDialog {
             // cor); pedido do "Sistema Semantico de Cores por Tipo de Dado".
             previewArea = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
-            previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
@@ -793,14 +797,14 @@ public final class DdlAssistantDialog {
         private void onExecute() {
             ConstruirDdlDeTabelaOutput output = buildStatements();
             if (!output.sucesso()) {
-                JOptionPane.showMessageDialog(dialog, output.mensagemErro(), "Assistente de DDL",
+                Avisos.mensagem(dialog, output.mensagemErro(), "Assistente de DDL",
                         JOptionPane.WARNING_MESSAGE);
                 tabs.setSelectedIndex(0);
                 return;
             }
             List<String> statements = output.statements();
             if (statements.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         alterMode ? "Adicione, modifique ou marque para remover ao menos uma coluna/chave/indice."
                                 : "Adicione ao menos uma coluna.",
                         "Assistente de DDL", JOptionPane.WARNING_MESSAGE);
@@ -822,7 +826,7 @@ public final class DdlAssistantDialog {
                                 + "estrangeira(s) e/ou índice(s) existentes da tabela \"" + alterTableName
                                 + "\" — dados dessas colunas podem ser perdidos ou truncados, e a operação não "
                                 + "pode ser desfeita.";
-                int choice = JOptionPane.showConfirmDialog(dialog,
+                int choice = Avisos.confirmar(dialog,
                         message + "\n\nConfira a aba \"DDL (pré-visualização)\" antes, se ainda não conferiu. "
                                 + "Continuar mesmo assim?",
                         "Confirmar alteração", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
@@ -834,7 +838,7 @@ public final class DdlAssistantDialog {
                 return;
             }
             runner.run(statements, () -> {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         alterMode ? "Tabela \"" + alterTableName + "\" alterada com sucesso."
                                 : "Tabela \"" + nameField.getText().trim() + "\" criada com sucesso.",
                         "Assistente de DDL", JOptionPane.INFORMATION_MESSAGE);
@@ -842,7 +846,7 @@ public final class DdlAssistantDialog {
                     onSuccess.run();
                 }
                 dialog.dispose();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao executar:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao executar:\n" + ex.getMessage(),
                     "Assistente de DDL", JOptionPane.ERROR_MESSAGE));
         }
 

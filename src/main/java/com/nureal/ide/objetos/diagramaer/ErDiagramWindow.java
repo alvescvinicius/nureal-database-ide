@@ -1,5 +1,9 @@
 package com.nureal.ide.objetos.diagramaer;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
 import com.nureal.ide.compartilhado.designsystem.Typography;
@@ -132,7 +136,7 @@ public final class ErDiagramWindow {
             JPanel bar = new JPanel(new BorderLayout());
             bar.add(left, BorderLayout.WEST);
             bar.add(right, BorderLayout.EAST);
-            bar.setBorder(BorderFactory.createEmptyBorder(0, 4, 0, 4));
+            bar.setBorder(BorderFactory.createEmptyBorder(0, Spacing.XS, 0, Spacing.XS));
             return bar;
         }
 
@@ -156,10 +160,10 @@ public final class ErDiagramWindow {
             }
             try {
                 ImageIO.write(canvas.renderFullImage(), "png", file);
-                JOptionPane.showMessageDialog(dialog, "Diagrama exportado para \"" + file.getName() + "\".",
+                Avisos.mensagem(dialog, "Diagrama exportado para \"" + file.getName() + "\".",
                         "Exportar PNG", JOptionPane.INFORMATION_MESSAGE);
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(dialog, "Falha ao exportar PNG:\n" + ex.getMessage(),
+                Avisos.mensagem(dialog, "Falha ao exportar PNG:\n" + ex.getMessage(),
                         "Exportar PNG", JOptionPane.ERROR_MESSAGE);
             }
         }

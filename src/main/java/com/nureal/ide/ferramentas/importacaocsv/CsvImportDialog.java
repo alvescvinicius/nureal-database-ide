@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.importacaocsv;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -101,7 +105,7 @@ public final class CsvImportDialog {
 
             JLabel info = new JLabel("  " + csvRows.size() + " linha(s) lida(s) do arquivo. Mapeie cada coluna do CSV para uma coluna da tabela (ou deixe \"" + IGNORE + "\").");
             Typography.tertiary(info);
-            info.setBorder(BorderFactory.createEmptyBorder(8, 4, 4, 4));
+            info.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.XS, Spacing.XS, Spacing.XS));
 
             JTabbedPane tabs = new JTabbedPane();
             tabs.addTab("Mapeamento de colunas", buildMappingTab());
@@ -227,7 +231,7 @@ public final class CsvImportDialog {
                 }
             }
             if (targetColumns.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Mapeie ao menos uma coluna.", "Importar CSV",
+                Avisos.mensagem(dialog, "Mapeie ao menos uma coluna.", "Importar CSV",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -236,7 +240,7 @@ public final class CsvImportDialog {
                     .distinct()
                     .toList();
             if (!repetidas.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         "Cada coluna de destino só pode receber uma coluna do CSV.\nRepetidas: "
                                 + String.join(", ", repetidas),
                         "Importar CSV", JOptionPane.WARNING_MESSAGE);
@@ -262,7 +266,7 @@ public final class CsvImportDialog {
                     },
                     () -> {
                         progressLabel.setText("Concluido.");
-                        JOptionPane.showMessageDialog(dialog,
+                        Avisos.mensagem(dialog,
                                 rowsToInsert.size() + " linha(s) importada(s) para \"" + table + "\".",
                                 "Importar CSV", JOptionPane.INFORMATION_MESSAGE);
                         dialog.dispose();
@@ -270,7 +274,7 @@ public final class CsvImportDialog {
                     ex -> {
                         importButton.setEnabled(true);
                         progressLabel.setText("Falhou.");
-                        JOptionPane.showMessageDialog(dialog, "Falha ao importar:\n" + ex.getMessage(),
+                        Avisos.mensagem(dialog, "Falha ao importar:\n" + ex.getMessage(),
                                 "Importar CSV", JOptionPane.ERROR_MESSAGE);
                     });
         }

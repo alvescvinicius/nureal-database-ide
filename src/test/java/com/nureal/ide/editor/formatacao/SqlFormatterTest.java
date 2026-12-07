@@ -228,4 +228,129 @@ class SqlFormatterTest {
         String out = fmt(SqlFormatter.Style.COMPACT, "select id -- chave\nfrom users");
         assertEquals("SELECT id -- chave\nFROM users", out);
     }
+
+    @Test
+    void subconsultaNoFromSegueOEstiloRiver() {
+        String out = new SqlFormatter().format(
+                "select * from (select ticker, sum(valor) total from movimentacoes where categoria = 'COMPRA' group by ticker) c join (select ticker from ativos where ativo = 1 and tipo = 'FII') a on a.ticker = c.ticker");
+        String expected = String.join("\n",
+                "SELECT *",
+                "  FROM (SELECT ticker,",
+                "               SUM(valor) total",
+                "          FROM movimentacoes",
+                "         WHERE categoria = 'COMPRA'",
+                "      GROUP BY ticker) c",
+                "       JOIN (SELECT ticker",
+                "               FROM ativos",
+                "              WHERE ativo = 1",
+                "                AND tipo = 'FII') a ON a.ticker = c.ticker");
+        assertEquals(expected, out);
+    }
+
+    @Test
+    void subconsultaNoInViraBlocoNoStandard() {
+        String out = new SqlFormatter(SqlFormatter.KeywordCase.UPPER, SqlFormatter.Style.STANDARD, false).format(
+                "select id from t where x in (select ticker from ativos where tipo = 'FII' and ativo = 1)");
+        String expected = String.join("\n",
+                "SELECT",
+                "    id",
+                "FROM t",
+                "WHERE x IN (",
+                "    SELECT",
+                "        ticker",
+                "    FROM ativos",
+                "    WHERE tipo = 'FII'",
+                "        AND ativo = 1",
+                ")");
+        assertEquals(expected, out);
+    }
+
+    @Test
+    void subconsultaCurtaContinuaEmLinha() {
+        assertEquals("SELECT *\n  FROM t\n WHERE id = (SELECT MAX(id) FROM t)",
+                new SqlFormatter().format("select * from t where id = (select max(id) from t)"));
+    }
+
+    @Test
+    void compactoNaoQuebraSubconsulta() {
+        String sql = "select * from (select a, b, c, d, e, f from tabela_grande where x = 1 and y = 2) z";
+        assertEquals("SELECT * FROM (SELECT a, b, c, d, e, f FROM tabela_grande WHERE x = 1 AND y = 2) z",
+                new SqlFormatter(SqlFormatter.KeywordCase.UPPER, SqlFormatter.Style.COMPACT, false).format(sql));
+    }
+
+    private static final String CASE_SQL = "select ticker, sum(case when categoria = 'COMPRA' then quantidade "
+            + "when categoria = 'VENDA' then - quantidade else 0 end) as qtd from movimentacoes group by ticker";
+
+    @Test
+    void caseLongoViraBlocoAlinhadoNoRiver() {
+        String expected = String.join("\n",
+                "  SELECT ticker,",
+                "         SUM(CASE WHEN categoria = 'COMPRA' THEN quantidade",
+                "                  WHEN categoria = 'VENDA' THEN -quantidade",
+                "                  ELSE 0",
+                "             END) AS qtd",
+                "    FROM movimentacoes",
+                "GROUP BY ticker");
+        assertEquals(expected, new SqlFormatter().format(CASE_SQL));
+    }
+
+    @Test
+    void caseLongoViraBlocoIndentadoNoStandard() {
+        String expected = String.join("\n",
+                "SELECT",
+                "    ticker,",
+                "    SUM(CASE",
+                "            WHEN categoria = 'COMPRA' THEN quantidade",
+                "            WHEN categoria = 'VENDA' THEN -quantidade",
+                "            ELSE 0",
+                "        END) AS qtd",
+                "FROM movimentacoes",
+                "GROUP BY",
+                "    ticker");
+        assertEquals(expected,
+                new SqlFormatter(SqlFormatter.KeywordCase.UPPER, SqlFormatter.Style.STANDARD, false).format(CASE_SQL));
+    }
+
+    @Test
+    void caseComCondicaoEmVariasLinhasDesceOThen() {
+        String out = new SqlFormatter().format("select case when sum(case when a = 1 then x when a = 2 then - x "
+                + "else 0 end) <> 0 then 1 else 0 end flag from t");
+        String expected = String.join("\n",
+                "SELECT CASE WHEN SUM(CASE WHEN a = 1 THEN x",
+                "                          WHEN a = 2 THEN -x",
+                "                          ELSE 0",
+                "                     END) <> 0",
+                "            THEN 1",
+                "            ELSE 0",
+                "       END flag",
+                "  FROM t");
+        assertEquals(expected, out);
+    }
+
+    @Test
+    void caseCurtoContinuaEmLinha() {
+        assertEquals("SELECT CASE status WHEN 1 THEN 'A' ELSE 'I' END st\n  FROM t",
+                new SqlFormatter().format("select case status when 1 then 'A' else 'I' end st from t"));
+    }
+
+    @Test
+    void menosUnarioFicaColadoEBinarioSeparado() {
+        assertEquals("SELECT -x,\n       a - b,\n       (-1) * c\n  FROM t",
+                new SqlFormatter().format("select - x, a - b, ( - 1) * c from t"));
+    }
+
+    @Test
+    void clausesQuebraItensQuandoAListaTemBloco() {
+        String out = new SqlFormatter(SqlFormatter.KeywordCase.UPPER, SqlFormatter.Style.CLAUSES, false).format(CASE_SQL);
+        String expected = String.join("\n",
+                "SELECT ticker,",
+                "       SUM(CASE",
+                "               WHEN categoria = 'COMPRA' THEN quantidade",
+                "               WHEN categoria = 'VENDA' THEN -quantidade",
+                "               ELSE 0",
+                "           END) AS qtd",
+                "FROM movimentacoes",
+                "GROUP BY ticker");
+        assertEquals(expected, out);
+    }
 }

@@ -1,5 +1,7 @@
 package com.nureal.ide.resultados.celulas;
 
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.resultados.edicao.GridEditController;
 import com.nureal.ide.resultados.grade.ColumnMetadata;
 import com.nureal.ide.resultados.grade.ColumnMetadataResolver;
@@ -81,7 +83,7 @@ public abstract class AbstractTypedCellRenderer extends DefaultTableCellRenderer
         // getValueAt para tooltip/copia/visualizador) — evita que um JSON ou
         // CLOB gigante pese na pintura a cada repaint.
         super.getTableCellRendererComponent(table, CellText.forDisplay(display), isSelected, hasFocus, row, column);
-        setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+        setBorder(BorderFactory.createEmptyBorder(0, Spacing.SM, 0, Spacing.SM));
         applyRowBackground(table, isSelected, row, column);
 
         if (isNull) {

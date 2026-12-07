@@ -1,5 +1,7 @@
 package com.nureal.ide.ferramentas.administracao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -122,7 +124,7 @@ public final class EventsReplicationDialog {
                 for (Object[] row : rows) {
                     eventsModel.addRow(row);
                 }
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao listar eventos:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao listar eventos:\n" + ex.getMessage(),
                     "Eventos agendados", JOptionPane.ERROR_MESSAGE));
         }
 
@@ -169,7 +171,7 @@ public final class EventsReplicationDialog {
                 for (int i = 0; i < columns.size() && i < firstRow.length; i++) {
                     model.addRow(new Object[] { columns.get(i), firstRow[i] });
                 }
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao consultar status de replicação:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao consultar status de replicação:\n" + ex.getMessage(),
                     "Replicação", JOptionPane.ERROR_MESSAGE));
             refresh.addActionListener(a -> load.run());
 

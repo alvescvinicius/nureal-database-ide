@@ -1,5 +1,11 @@
 package com.nureal.ide.objetos;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.editor.SqlEditorPane;
 
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -159,7 +165,7 @@ final class TableDdlHierarchyDialog {
             statusLabel.setText(" Coletando tabelas relacionadas...");
             boolean incluirFilhos = incluirFilhosCheck.isSelected();
 
-            new SwingWorker<String, Void>() {
+            Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
                 @Override
                 protected String doInBackground() throws Exception {
                     Connection conn = connectionManager.getConnection();
@@ -188,19 +194,19 @@ final class TableDdlHierarchyDialog {
                     } catch (Exception ex) {
                         Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
                         statusLabel.setText(" Falha ao coletar tabelas relacionadas.");
-                        JOptionPane.showMessageDialog(dialog,
+                        Avisos.mensagem(dialog,
                                 "Falha ao coletar tabelas relacionadas:\n" + cause.getMessage(),
                                 "Gerar DDL com hierarquia", JOptionPane.ERROR_MESSAGE);
                     }
                 }
-            }.execute();
+            });
         }
 
         private void showPreview() {
             if (previewArea == null) {
                 previewArea = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea();
                 SqlEditorPane.styleAsReadOnlySql(previewArea);
-                previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+                previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
                 centerPanel.removeAll();
                 centerPanel.add(new JScrollPane(previewArea), BorderLayout.CENTER);
             }
@@ -228,7 +234,7 @@ final class TableDdlHierarchyDialog {
             try {
                 Files.writeString(file.toPath(), scriptGerado, StandardCharsets.UTF_8);
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(dialog, "Falha ao salvar arquivo:\n" + ex.getMessage(),
+                Avisos.mensagem(dialog, "Falha ao salvar arquivo:\n" + ex.getMessage(),
                         "Gerar DDL com hierarquia", JOptionPane.ERROR_MESSAGE);
             }
         }

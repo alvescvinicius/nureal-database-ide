@@ -1,5 +1,9 @@
 package com.nureal.ide.resultados;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.execucao.QueryResult;
@@ -29,7 +33,6 @@ import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.io.File;
 import java.sql.Connection;
-import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
@@ -239,10 +242,12 @@ public final class ResultsAreaController {
 		orientationToggle.addPropertyChangeListener("UI", e -> updateOrientationToggleIcon(orientationToggle));
 		this.resultsOrientationButton = orientationToggle;
 
+		// Ligado a acao "resultsFocus" da janela: dica com o atalho (Ctrl+Shift+2)
+		// e o mesmo comportamento do atalho.
 		JButton expandResultsButton = new JButton();
+		expandResultsButton.setHideActionText(true);
+		expandResultsButton.setAction(owner.resultsFocusAction());
 		Buttons.bindThemedIcon(expandResultsButton, IconType.EXPAND, 14, () -> GridTheme.MUTED_TEXT);
-		expandResultsButton.setToolTipText("Expandir/recolher resultados (oculta paineis laterais)");
-		expandResultsButton.addActionListener(e -> owner.toggleResultsFocusMode());
 
 		for (JButton btn : new JButton[] { orientationToggle, expandResultsButton }) {
 			Buttons.styleIconButton(btn);
@@ -289,7 +294,7 @@ public final class ResultsAreaController {
 		if (resultsPanel != null) {
 			resultsPanel.setBorder(com.nureal.ide.compartilhado.designsystem.Density.isCompact()
 					? BorderFactory.createEmptyBorder(1, 2, 2, 2)
-					: BorderFactory.createEmptyBorder(4, 8, 8, 8));
+					: BorderFactory.createEmptyBorder(Spacing.XS, Spacing.SM, Spacing.SM, Spacing.SM));
 		}
 	}
 
@@ -351,7 +356,7 @@ public final class ResultsAreaController {
 	private JComponent buildResultsOverlay() {
 		JLabel label = new JLabel("Executando consulta...");
 		label.setAlignmentX(Component.CENTER_ALIGNMENT);
-		label.setFont(label.getFont().deriveFont(13f));
+		label.setFont(Typography.tamanho(label.getFont(), Typography.CORPO));
 		Typography.primary(label);
 
 		JProgressBar spinner = new JProgressBar();
@@ -367,7 +372,7 @@ public final class ResultsAreaController {
 
 		JPanel card = new JPanel();
 		card.setLayout(new BoxLayout(card, BoxLayout.Y_AXIS));
-		card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(new Color(0xEBEDEF)),
+		card.setBorder(BorderFactory.createCompoundBorder(BorderFactory.createLineBorder(ThemeManager.cardBorder()),
 				BorderFactory.createEmptyBorder(18, 28, 18, 28)));
 		card.add(label);
 		card.add(Box.createVerticalStrut(12));
@@ -903,7 +908,7 @@ public final class ResultsAreaController {
 		resultStatusBar.onToggleEditMode(() -> {
 			if (editController.isEditModeOn()) {
 				if (editController.hasPendingChanges()) {
-					JOptionPane.showMessageDialog(owner,
+					Avisos.mensagem(owner,
 							"Salve ou descarte as alterações pendentes antes de desativar o modo de edição.",
 							"Modo de edição", JOptionPane.WARNING_MESSAGE);
 					return;
@@ -1101,6 +1106,7 @@ public final class ResultsAreaController {
 			dialog.dispose();
 		});
 		JButton openTab = new JButton("Abrir em nova aba");
+		Buttons.styleSecondary(openTab);
 		openTab.addActionListener(e -> {
 			String title = "Alterações " + target.table();
 			int n = 1;
@@ -1113,6 +1119,7 @@ public final class ResultsAreaController {
 			dialog.dispose();
 		});
 		JButton close = new JButton("Fechar");
+		Buttons.styleSecondary(close);
 		close.addActionListener(e -> dialog.dispose());
 		Buttons.stylePrimary(copy);
 		JPanel buttons = new JPanel(new java.awt.FlowLayout(java.awt.FlowLayout.RIGHT, 8, 0));
@@ -1125,7 +1132,7 @@ public final class ResultsAreaController {
 		south.add(note, BorderLayout.NORTH);
 		south.add(buttons, BorderLayout.SOUTH);
 		JPanel content = new JPanel(new BorderLayout(0, 10));
-		content.setBorder(BorderFactory.createEmptyBorder(12, 12, 12, 12));
+		content.setBorder(BorderFactory.createEmptyBorder(Spacing.MD, Spacing.MD, Spacing.MD, Spacing.MD));
 		content.add(scroll, BorderLayout.CENTER);
 		content.add(south, BorderLayout.SOUTH);
 		dialog.setContentPane(content);
@@ -1149,7 +1156,7 @@ public final class ResultsAreaController {
 			return;
 		}
 		int pending = editController.pendingCount();
-		int ok = JOptionPane.showConfirmDialog(owner,
+		int ok = Avisos.confirmar(owner,
 				"Salvar " + pending + " alteração(ões) pendente(s) na tabela \"" + editController.target().table()
 						+ "\"?\nIsto grava direto no banco (uma única transação; tudo ou nada).",
 				"Salvar alterações", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
@@ -1184,7 +1191,7 @@ public final class ResultsAreaController {
 				}
 			}
 		};
-		worker.execute();
+		AppExecutors.QUERIES.execute(worker); // grava no banco: mesmo executor das execucoes SQL
 	}
 
 	// ---------- Paginacao sob demanda ----------
@@ -1290,7 +1297,7 @@ public final class ResultsAreaController {
 
 	/** Confirmacao antes de carregar o restante de um resultado ja grande — ver uso em {@link #buildGridPanel}. */
 	private boolean confirmLoadAll() {
-		int ok = JOptionPane.showConfirmDialog(owner,
+		int ok = Avisos.confirmar(owner,
 				"Este resultado já tem várias linhas carregadas. Carregar TODAS as linhas restantes pode ser lento "
 						+ "e usar bastante memória, dependendo do tamanho da consulta.\n"
 						+ "(O carregamento para sozinho se a memória da aplicação ficar quase cheia.)\n\nContinuar?",
@@ -1375,7 +1382,7 @@ public final class ResultsAreaController {
 			} else if (stoppedByMemory != null) {
 				owner.statusBar().setText(" Carregamento pausado: memória quase cheia (" + stoppedByMemory + "), "
 						+ formatRows(rows) + " linhas carregadas.");
-				JOptionPane.showMessageDialog(owner,
+				Avisos.mensagem(owner,
 						"O carregamento foi pausado em " + formatRows(rows) + " linhas porque a memória da aplicação "
 								+ "esta quase cheia (" + stoppedByMemory + ").\n\n"
 								+ "As linhas já carregadas continuam na grade (e são as que seguem para uma exportação "
@@ -1463,7 +1470,7 @@ public final class ResultsAreaController {
 	/** Exporta um resultado especifico (este) para um arquivo Excel. */
 	private void exportResult(QueryResult r) {
 		if (r.model() == null) {
-			JOptionPane.showMessageDialog(owner, "Este resultado não possui dados tabulares para exportar.",
+			Avisos.mensagem(owner, "Este resultado não possui dados tabulares para exportar.",
 					"Exportar para Excel", JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
@@ -1503,7 +1510,7 @@ public final class ResultsAreaController {
 			doExport.run();
 			return;
 		}
-		int choice = JOptionPane.showConfirmDialog(owner,
+		int choice = Avisos.confirmar(owner,
 				"Este resultado ainda não foi totalmente carregado (" + r.model().getRowCount()
 						+ " linha(s) até agora).\n\nExportar o resultado COMPLETO? Isso carrega todas as linhas "
 						+ "restantes antes de exportar (pode demorar em resultados grandes).",
@@ -1572,7 +1579,7 @@ public final class ResultsAreaController {
 		}
 		QueryResult r = lastResults.get(idx);
 		if (r.model() == null) {
-			JOptionPane.showMessageDialog(owner, "Esta aba não possui dados tabulares para exportar.",
+			Avisos.mensagem(owner, "Esta aba não possui dados tabulares para exportar.",
 					"Exportar para Excel", JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}
@@ -1598,7 +1605,7 @@ public final class ResultsAreaController {
 			doExportAll();
 			return;
 		}
-		int choice = JOptionPane.showConfirmDialog(owner,
+		int choice = Avisos.confirmar(owner,
 				pending.size() + " resultado(s) desta lista ainda não foram totalmente carregados.\n\n"
 						+ "Exportar TODOS completos? Isso carrega as linhas restantes de cada um antes de "
 						+ "exportar (pode demorar em resultados grandes).",
@@ -1642,7 +1649,7 @@ public final class ResultsAreaController {
 			}
 		}
 		if (sheets.isEmpty()) {
-			JOptionPane.showMessageDialog(owner, "Nenhum resultado tabular para exportar.", "Exportar para Excel",
+			Avisos.mensagem(owner, "Nenhum resultado tabular para exportar.", "Exportar para Excel",
 					JOptionPane.INFORMATION_MESSAGE);
 			return;
 		}

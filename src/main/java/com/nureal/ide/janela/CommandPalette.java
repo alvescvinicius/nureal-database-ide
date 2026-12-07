@@ -1,5 +1,7 @@
 package com.nureal.ide.janela;
 
+import com.nureal.ide.compartilhado.designsystem.Typography;
+
 import java.awt.BorderLayout;
 import java.awt.Color;
 import java.awt.Component;
@@ -61,7 +63,7 @@ final class CommandPalette {
         dialog.getRootPane().setWindowDecorationStyle(JRootPane.NONE);
 
         search.putClientProperty("JTextField.placeholderText", "Digite um comando ou o nome de um objeto...");
-        search.setFont(search.getFont().deriveFont(13f));
+        search.setFont(Typography.tamanho(search.getFont(), Typography.CORPO));
 
         list.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         list.setCellRenderer(new Renderer());
@@ -215,7 +217,7 @@ final class CommandPalette {
             row.setBorder(BorderFactory.createEmptyBorder(4, Spacing.SM, 4, Spacing.SM));
             row.add(label, BorderLayout.CENTER);
             row.add(shortcut, BorderLayout.EAST);
-            shortcut.setFont(shortcut.getFont().deriveFont(Font.PLAIN, 11f));
+            shortcut.setFont(Typography.tamanho(shortcut.getFont(), Font.PLAIN, Typography.LEGENDA));
         }
 
         @Override

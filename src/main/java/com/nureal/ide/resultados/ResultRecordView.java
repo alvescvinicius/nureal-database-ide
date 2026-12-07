@@ -1,5 +1,9 @@
 package com.nureal.ide.resultados;
 
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.designsystem.Buttons;
+
 import com.nureal.ide.resultados.celulas.RendererFactory;
 import com.nureal.ide.resultados.grade.ColumnHeaderRenderer;
 import com.nureal.ide.resultados.grade.ColumnMetadata;
@@ -120,11 +124,13 @@ public final class ResultRecordView extends JPanel {
         this.fkOrigin = fkOrigin;
 
         fieldsPanel.setLayout(new BoxLayout(fieldsPanel, BoxLayout.Y_AXIS));
-        fieldsPanel.setBorder(BorderFactory.createEmptyBorder(12, 16, 12, 16));
+        fieldsPanel.setBorder(BorderFactory.createEmptyBorder(Spacing.MD, Spacing.LG, Spacing.MD, Spacing.LG));
         JScrollPane scroll = new JScrollPane(fieldsPanel);
         scroll.setBorder(BorderFactory.createEmptyBorder());
         scroll.getVerticalScrollBar().setUnitIncrement(16);
 
+        Buttons.styleSecondary(prevButton);
+        Buttons.styleSecondary(nextButton);
         prevButton.addActionListener(e -> navigate(-1));
         nextButton.addActionListener(e -> navigate(1));
         Typography.tertiary(positionLabel);
@@ -198,7 +204,7 @@ public final class ResultRecordView extends JPanel {
     private int computeLabelColumnWidth(int columns) {
         JLabel probe = new JLabel();
         Typography.tertiary(probe);
-        FontMetrics fm = probe.getFontMetrics(probe.getFont().deriveFont(11f));
+        FontMetrics fm = probe.getFontMetrics(Typography.tamanho(probe.getFont(), Typography.LEGENDA));
         int max = 60;
         for (int col = 0; col < columns; col++) {
             max = Math.max(max, fm.stringWidth(model.getColumnName(col) + ":"));
@@ -216,7 +222,7 @@ public final class ResultRecordView extends JPanel {
     private JPanel buildFieldRow(int col, int labelWidth) {
         JLabel nameLabel = new JLabel(model.getColumnName(col) + ":");
         Typography.tertiary(nameLabel);
-        nameLabel.setFont(nameLabel.getFont().deriveFont(11f));
+        nameLabel.setFont(Typography.tamanho(nameLabel.getFont(), Typography.LEGENDA));
         nameLabel.setVerticalAlignment(SwingConstants.TOP);
         nameLabel.setPreferredSize(new Dimension(labelWidth, nameLabel.getPreferredSize().height));
 
@@ -312,7 +318,7 @@ public final class ResultRecordView extends JPanel {
         JLabel label = new JLabel();
         if (value == null) {
             label.setText("NULL");
-            label.setFont(label.getFont().deriveFont(Font.ITALIC, 13f));
+            label.setFont(Typography.tamanho(label.getFont(), Font.ITALIC, Typography.CORPO));
             label.setForeground(GridTheme.COLOR_NULL);
             label.setHorizontalAlignment(SwingConstants.LEFT);
             return label;
@@ -325,7 +331,7 @@ public final class ResultRecordView extends JPanel {
         Component rendered = renderer.getTableCellRendererComponent(
                 table, value, false, false, viewRow, viewCol >= 0 ? viewCol : col);
         label.setText(rendered instanceof JLabel jl ? jl.getText() : String.valueOf(value));
-        label.setFont(rendered.getFont().deriveFont(13f));
+        label.setFont(Typography.tamanho(rendered.getFont(), Typography.CORPO));
         label.setForeground(rendered.getForeground());
         // SEMPRE esquerda, nunca o alinhamento do renderer da grade: la faz
         // sentido alinhar numero/identificador a DIREITA porque a celula e

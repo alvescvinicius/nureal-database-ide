@@ -1,5 +1,11 @@
 package com.nureal.ide.resultados;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
 import com.nureal.ide.execucao.SqlExecutionEngine;
 import com.nureal.ide.objetos.TableMetadataCache;
@@ -85,7 +91,7 @@ public final class FkInspectorWindow {
     public static void open(Component ownerComponent, ConexaoAtivaPort connectionManager, String schema,
             TableMetadataCache metadataCache, IntUnaryOperator scale, ForeignKeyInfo fk, List<Object> localValues) {
         if (connectionManager == null || !connectionManager.isConnected()) {
-            JOptionPane.showMessageDialog(ownerComponent, "Conexão fechada — não e possível abrir o inspetor.",
+            Avisos.mensagem(ownerComponent, "Conexão fechada — não e possível abrir o inspetor.",
                     "Visualizar Origem", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -208,7 +214,7 @@ public final class FkInspectorWindow {
         south.setBackground(GridTheme.HEADER_BACKGROUND);
         south.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, GridTheme.HEADER_BORDER),
-                BorderFactory.createEmptyBorder(0, 4, 0, 4)));
+                BorderFactory.createEmptyBorder(0, Spacing.XS, 0, Spacing.XS)));
         Typography.tertiary(status);
     }
 
@@ -267,7 +273,7 @@ public final class FkInspectorWindow {
                 + " LIMIT " + LIMIT;
 
         status.setText(" Carregando...");
-        new SwingWorker<ResultTableModel, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<ResultTableModel, Void>() {
             @Override
             protected ResultTableModel doInBackground() throws Exception {
                 Connection conn = connectionManager.getConnection();
@@ -301,7 +307,7 @@ public final class FkInspectorWindow {
                     status.setText(" Erro ao consultar: " + cause.getMessage());
                 }
             }
-        }.execute();
+        });
     }
 
     /** "Exportar Excel..." dentro do inspetor — exporta so o que esta na grade dele (1 aba). */
@@ -318,7 +324,7 @@ public final class FkInspectorWindow {
             file = new java.io.File(file.getParentFile(), file.getName() + ".xlsx");
         }
         java.io.File target = file;
-        new SwingWorker<Void, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<Void, Void>() {
             @Override
             protected Void doInBackground() throws Exception {
                 ExcelExporter.export(List.of(new ExcelExporter.TableSheet(sheetName, model)), target);
@@ -330,10 +336,10 @@ public final class FkInspectorWindow {
                 try {
                     get();
                 } catch (Exception ex) {
-                    JOptionPane.showMessageDialog(owner, "Falha ao exportar: " + ex.getMessage(), "Exportar",
+                    Avisos.mensagem(owner, "Falha ao exportar: " + ex.getMessage(), "Exportar",
                             JOptionPane.ERROR_MESSAGE);
                 }
             }
-        }.execute();
+        });
     }
 }

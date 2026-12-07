@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.assistenteddl;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.editor.SqlEditorPane;
@@ -273,7 +277,7 @@ public final class RoutineBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             bodyArea = new RSyntaxTextArea();
             SqlEditorPane.styleEditableSql(bodyArea);
-            bodyArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            bodyArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             panel.add(new JLabel("Comandos a executar (entre BEGIN e END):"), BorderLayout.NORTH);
             panel.add(new JScrollPane(bodyArea), BorderLayout.CENTER);
             return panel;
@@ -284,7 +288,7 @@ public final class RoutineBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
-            previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
@@ -335,7 +339,7 @@ public final class RoutineBuilderDialog {
             try {
                 sql = buildStatement();
             } catch (SqlBuilderValidationException ex) {
-                JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Nova procedure/function",
+                Avisos.mensagem(dialog, ex.getMessage(), "Nova procedure/function",
                         JOptionPane.WARNING_MESSAGE);
                 tabs.setSelectedIndex(0);
                 return;
@@ -346,14 +350,14 @@ public final class RoutineBuilderDialog {
             String kind = (String) kindCombo.getSelectedItem();
             String name = nameField.getText().trim();
             runner.run(List.of(sql), () -> {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         ("PROCEDURE".equals(kind) ? "Procedure" : "Function") + " \"" + name + "\" criada com sucesso.",
                         "Nova procedure/function", JOptionPane.INFORMATION_MESSAGE);
                 if (onSuccess != null) {
                     onSuccess.run();
                 }
                 dialog.dispose();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao executar:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao executar:\n" + ex.getMessage(),
                     "Nova procedure/function", JOptionPane.ERROR_MESSAGE));
         }
 

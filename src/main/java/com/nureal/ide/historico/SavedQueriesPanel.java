@@ -1,5 +1,9 @@
 package com.nureal.ide.historico;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.HtmlText;
 import com.nureal.ide.compartilhado.ui.ListWidth;
@@ -78,7 +82,7 @@ public class SavedQueriesPanel extends JPanel {
         super(new BorderLayout(0, 8));
         this.store = store;
         this.openAction = openAction;
-        setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
 
         add(buildHeader(), BorderLayout.NORTH);
         add(buildList(), BorderLayout.CENTER);
@@ -245,7 +249,7 @@ public class SavedQueriesPanel extends JPanel {
 
     private void renameSelected(Query q) {
         // Centraliza na JANELA (nao neste painel, que fica na lateral) — ver DialogUtil.
-        String name = JOptionPane.showInputDialog(DialogUtil.owner(this), "Novo título:", q.title());
+        String name = Avisos.perguntar(DialogUtil.owner(this), "Novo título:", q.title());
         if (name == null || name.trim().isEmpty()) {
             return;
         }
@@ -261,7 +265,7 @@ public class SavedQueriesPanel extends JPanel {
         // WARNING_MESSAGE: mesmo icone usado nas demais confirmacoes de
         // acao irreversivel do app (ver ConnectionsPanel#onDelete) —
         // inconsistencia encontrada numa auditoria pedida pelo usuario.
-        int ok = JOptionPane.showConfirmDialog(DialogUtil.owner(this),
+        int ok = Avisos.confirmar(DialogUtil.owner(this),
                 "Excluir a query \"" + q.title() + "\"? Esta ação não pode ser desfeita.",
                 "Excluir query", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
         if (ok != JOptionPane.YES_OPTION) {
@@ -277,7 +281,7 @@ public class SavedQueriesPanel extends JPanel {
 
     private void reportError(String action, IOException ex) {
         AppLogger.warning("Falha ao " + action + " query salva", ex);
-        JOptionPane.showMessageDialog(DialogUtil.owner(this),
+        Avisos.mensagem(DialogUtil.owner(this),
                 "Não foi possível " + action + " a query:\n" + ex.getMessage(),
                 "Queries salvas", JOptionPane.ERROR_MESSAGE);
     }
@@ -290,7 +294,7 @@ public class SavedQueriesPanel extends JPanel {
         } catch (IOException ex) {
             all = new ArrayList<>();
             AppLogger.warning("Falha ao carregar queries salvas", ex);
-            JOptionPane.showMessageDialog(DialogUtil.owner(this),
+            Avisos.mensagem(DialogUtil.owner(this),
                     "Não foi possível ler as queries salvas:\n" + ex.getMessage(),
                     "Queries salvas", JOptionPane.WARNING_MESSAGE);
         }

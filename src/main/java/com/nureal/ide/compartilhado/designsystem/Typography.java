@@ -45,6 +45,40 @@ public final class Typography {
     private Typography() {
     }
 
+    // ---------- Escala de tamanhos ----------
+    // Os tamanhos "fixos" usados no app (titulo de popup, corpo, legenda...),
+    // com nome. Antes eram 22 deriveFont(13f)/deriveFont(11f) soltos — e,
+    // por serem absolutos, nao acompanhavam o zoom da interface (o resto da
+    // janela crescia, estes textos nao). Use {@link #tamanho}.
+
+    /** Titulo de popup/janela auxiliar. */
+    public static final float TITULO = 14f;
+    /** Texto principal de cards, estados vazios, campo de busca da paleta. */
+    public static final float CORPO = 13f;
+    /** Texto de apoio um pouco menor (ex.: aviso flutuante). */
+    public static final float ROTULO = 12f;
+    /** Legendas, breadcrumbs, atalhos, nomes de campo em listas densas. */
+    public static final float LEGENDA = 11f;
+    /** Selos e sub-textos minimos. */
+    public static final float MINI = 10f;
+
+    /** Zoom atual da interface (1 = 100%) — definido por {@code MainWindow} junto com a fonte padrao. */
+    private static volatile float zoom = 1f;
+
+    public static void setZoom(double value) {
+        zoom = (float) value;
+    }
+
+    /** {@code base} no tamanho {@code pontos} da escala acima, ja com o zoom da interface. */
+    public static Font tamanho(Font base, float pontos) {
+        return base.deriveFont(pontos * zoom);
+    }
+
+    /** Igual a {@link #tamanho(Font, float)}, trocando tambem o estilo (negrito, italico...). */
+    public static Font tamanho(Font base, int style, float pontos) {
+        return base.deriveFont(style, pontos * zoom);
+    }
+
     /** Titulos, cabecalhos de painel, nome de conexao/tabela, botoes principais. */
     public static void primary(JComponent c) {
         c.setFont(c.getFont().deriveFont(Font.BOLD));
@@ -93,7 +127,7 @@ public final class Typography {
      */
     public static JLabel sectionHeader(String text) {
         return selfStyling(text, label -> {
-            label.setFont(label.getFont().deriveFont(11f));
+            label.setFont(tamanho(label.getFont(), LEGENDA));
             primary(label);
         });
     }

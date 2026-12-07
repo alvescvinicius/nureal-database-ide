@@ -278,6 +278,12 @@ final class SidePanelHost {
         }
     }
 
+    /** Atualiza a dica do botao "Recolher painel" com o atalho atual ({@code ""} = sem atalho). */
+    void setCollapseHint(String shortcutLabel) {
+        collapseButton.setToolTipText(shortcutLabel == null || shortcutLabel.isEmpty() ? "Recolher painel"
+                : "Recolher painel (" + shortcutLabel + ")");
+    }
+
     void hide() {
         switch (mode) {
             case DOCKED -> {

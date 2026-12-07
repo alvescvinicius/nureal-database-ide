@@ -1,5 +1,11 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.designsystem.Buttons;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import java.awt.BorderLayout;
 import java.awt.Component;
 import java.awt.Dimension;
@@ -68,7 +74,7 @@ public final class ChangePasswordDialog {
         int row = 0;
         if (reason != null && !reason.isBlank()) {
             JLabel header = new JLabel("<html><div style='width:340px'>" + HtmlText.escape(reason) + "</div></html>");
-            header.setBorder(BorderFactory.createEmptyBorder(0, 0, 8, 0));
+            header.setBorder(BorderFactory.createEmptyBorder(0, 0, Spacing.SM, 0));
             gc.gridx = 0;
             gc.gridy = row++;
             gc.gridwidth = 2;
@@ -86,7 +92,9 @@ public final class ChangePasswordDialog {
         form.add(status, gc);
 
         JButton ok = new JButton("Alterar senha");
+        Buttons.stylePrimary(ok);
         JButton cancel = new JButton("Cancelar");
+        Buttons.styleSecondary(cancel);
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
         buttons.add(cancel);
         buttons.add(ok);
@@ -118,7 +126,7 @@ public final class ChangePasswordDialog {
                 setBusy(true, ok, cancel, current, fresh, confirm);
                 status.setForeground(GridTheme.MUTED_TEXT);
                 status.setText("Alterando a senha no servidor...");
-                new SwingWorker<Void, Void>() {
+                Tarefas.emSegundoPlano(new SwingWorker<Void, Void>() {
                     @Override
                     protected Void doInBackground() throws Exception {
                         changer.change(currentText, newText);
@@ -140,7 +148,7 @@ public final class ChangePasswordDialog {
                             dialog.pack();
                         }
                     }
-                }.execute();
+                });
             } finally {
                 Arrays.fill(cur, '\0');
                 Arrays.fill(nw, '\0');

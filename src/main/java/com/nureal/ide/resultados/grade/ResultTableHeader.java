@@ -1,7 +1,12 @@
 package com.nureal.ide.resultados.grade;
 
 import javax.swing.JTable;
+import javax.swing.JToolTip;
+import javax.swing.Popup;
+import javax.swing.PopupFactory;
 import javax.swing.SortOrder;
+import javax.swing.SwingUtilities;
+import javax.swing.Timer;
 import javax.swing.table.JTableHeader;
 import java.awt.Cursor;
 import java.awt.Point;
@@ -15,8 +20,9 @@ import java.awt.event.MouseMotionAdapter;
  * (nome + duas setinhas de ordenacao sempre a direita), trata os cliques
  * (metade de cima da zona de ordenacao -&gt; {@link ColumnSorter} crescente;
  * metade de baixo -&gt; decrescente; resto do cabecalho -&gt;
- * {@link SelectionManager#selectColumn}) e o duplo-clique na divisoria
- * (-&gt; {@link ColumnAutoFit}), e liga o popup de metadados no hover
+ * {@link SelectionManager#selectColumn}), o duplo-clique na divisoria
+ * (-&gt; {@link ColumnAutoFit}) e o duplo-clique no nome da coluna (-&gt;
+ * copia o nome, {@link GridClipboard#copyColumnName}), e liga o popup de metadados no hover
  * ({@link ColumnMetadataPopup}).
  *
  * Substitui o antigo {@code ForeignKeyHeaderSupport}: o indicador de FK
@@ -184,6 +190,18 @@ final class ResultTableHeader {
                         }
                         return;
                     }
+                    // Duplo-clique no NOME da coluna (fora da divisoria, das
+                    // setinhas de ordenacao e do funil): copia o nome do campo
+                    // para a area de transferencia — ajuda a montar queries
+                    // (pedido explicito do usuario). A coluna continua
+                    // selecionada/realcada pelo primeiro clique do gesto.
+                    int viewColumn = header.columnAtPoint(e.getPoint());
+                    if (viewColumn >= 0 && arrowAtPoint(header, viewColumn, e.getPoint()) == null
+                            && !filterIconAtPoint(header, viewColumn, e.getPoint())) {
+                        String name = GridClipboard.copyColumnName(table, viewColumn);
+                        showCopiedHint(header, viewColumn, name);
+                    }
+                    return;
                 }
                 if (e.getClickCount() != 1) {
                     return;
@@ -285,6 +303,30 @@ final class ResultTableHeader {
                 header.repaint();
             }
         };
+    }
+
+    /** Quanto tempo a dica "Copiado" fica visivel sob o cabecalho. */
+    private static final int COPIED_HINT_MS = 1200;
+
+    /**
+     * Confirmacao discreta do duplo-clique no nome da coluna: uma dica
+     * "Copiado: nome" logo abaixo do cabecalho, que some sozinha — sem ela,
+     * nada na tela indica que a copia aconteceu.
+     */
+    private static void showCopiedHint(JTableHeader header, int viewColumn, String name) {
+        if (name == null || !header.isShowing()) {
+            return;
+        }
+        JToolTip tip = header.createToolTip();
+        tip.setTipText("Copiado: " + name);
+        Rectangle rect = header.getHeaderRect(viewColumn);
+        Point at = new Point(rect.x, rect.y + rect.height);
+        SwingUtilities.convertPointToScreen(at, header);
+        Popup popup = PopupFactory.getSharedInstance().getPopup(header, tip, at.x, at.y);
+        popup.show();
+        Timer hide = new Timer(COPIED_HINT_MS, ev -> popup.hide());
+        hide.setRepeats(false);
+        hide.start();
     }
 
     /**

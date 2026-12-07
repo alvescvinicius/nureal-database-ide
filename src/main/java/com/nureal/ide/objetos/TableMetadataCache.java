@@ -1,5 +1,7 @@
 package com.nureal.ide.objetos;
 
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.conexao.ConexaoAtivaPort;
 import com.nureal.ide.compartilhado.log.AppLogger;
 import com.nureal.ide.objetos.metadados.TableDetails;
@@ -106,7 +108,7 @@ public final class TableMetadataCache {
             }
             return;
         }
-        new SwingWorker<TableDetails, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<TableDetails, Void>() {
             @Override
             protected TableDetails doInBackground() throws Exception {
                 Connection conn = connectionManager.getConnection();
@@ -142,6 +144,6 @@ public final class TableMetadataCache {
                     }
                 }
             }
-        }.execute();
+        });
     }
 }

@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.assistenteddl;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -261,7 +265,7 @@ public final class TriggerBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             bodyArea = new RSyntaxTextArea(initialBody);
             SqlEditorPane.styleEditableSql(bodyArea);
-            bodyArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            bodyArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             panel.add(new JLabel("Comandos a executar (entre BEGIN e END; ex.: SET NEW.coluna = ...; ou INSERT INTO log ...;):"),
                     BorderLayout.NORTH);
             panel.add(new JScrollPane(bodyArea), BorderLayout.CENTER);
@@ -273,7 +277,7 @@ public final class TriggerBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
-            previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
@@ -328,13 +332,13 @@ public final class TriggerBuilderDialog {
             try {
                 statements = buildStatements();
             } catch (SqlBuilderValidationException ex) {
-                JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Novo/editar trigger",
+                Avisos.mensagem(dialog, ex.getMessage(), "Novo/editar trigger",
                         JOptionPane.WARNING_MESSAGE);
                 tabs.setSelectedIndex(0);
                 return;
             }
             if (editMode) {
-                int choice = JOptionPane.showConfirmDialog(dialog,
+                int choice = Avisos.confirmar(dialog,
                         "MySQL nao tem ALTER TRIGGER: para atualizar, o trigger \"" + triggerName + "\" será "
                                 + "REMOVIDO e recriado em seguida. Se o CREATE falhar (ex.: erro de sintaxe), o "
                                 + "trigger fica removido até você corrigir e executar de novo.\n\nContinuar?",
@@ -347,7 +351,7 @@ public final class TriggerBuilderDialog {
                 return;
             }
             runner.run(statements, () -> {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         editMode ? "Trigger \"" + triggerName + "\" recriado com sucesso."
                                 : "Trigger \"" + nameField.getText().trim() + "\" criado com sucesso.",
                         "Novo/editar trigger", JOptionPane.INFORMATION_MESSAGE);
@@ -355,7 +359,7 @@ public final class TriggerBuilderDialog {
                     onSuccess.run();
                 }
                 dialog.dispose();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao executar:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao executar:\n" + ex.getMessage(),
                     "Novo/editar trigger", JOptionPane.ERROR_MESSAGE));
         }
 

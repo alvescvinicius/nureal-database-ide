@@ -1,5 +1,9 @@
 package com.nureal.ide.objetos;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.compartilhado.ui.SelectableLabel;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.ferramentas.administracao.EventsReplicationDialog;
@@ -187,7 +191,7 @@ public final class ObjectExplorerController {
 		// media TODAS as tabelas do esquema expandido na thread da interface
 		// — milhares de chamadas ao renderer a cada troca em esquemas grandes.
 		objectTree.setLargeModel(true);
-		objectTree.setBorder(BorderFactory.createEmptyBorder(4, 8, 4, 4));
+		objectTree.setBorder(BorderFactory.createEmptyBorder(Spacing.XS, Spacing.SM, Spacing.XS, Spacing.XS));
 		objectTree.setCellRenderer(new ObjectTreeCellRenderer());
 		TreeHoverTracker.installOnTree(objectTree);
 		objectTree.setToggleClickCount(0);
@@ -288,7 +292,7 @@ public final class ObjectExplorerController {
 		objectTree.setOpaque(false);
 
 		JPanel panel = new JPanel(new BorderLayout());
-		panel.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+		panel.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
 		panel.add(schemaFrame, BorderLayout.CENTER);
 		objectBrowserPanel = panel;
 		return panel;
@@ -458,7 +462,7 @@ public final class ObjectExplorerController {
 		if (manual && owner.statusBar() != null) {
 			owner.statusBar().setText(" Atualizando objetos de " + schemaName + "...");
 		}
-		new SwingWorker<SchemaInfo, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<SchemaInfo, Void>() {
 			@Override
 			protected SchemaInfo doInBackground() throws Exception {
 				Connection conn = owner.connectionManager().getConnection();
@@ -487,7 +491,7 @@ public final class ObjectExplorerController {
 					}
 				}
 			}
-		}.execute();
+		});
 	}
 
 	public void buildSchemaPicker(List<String> schemas) {
@@ -945,14 +949,14 @@ public final class ObjectExplorerController {
 			owner.statusBar().setText(" Conecte-se a um servidor antes de criar um esquema.");
 			return;
 		}
-		String input = JOptionPane.showInputDialog(owner, "Nome do novo esquema:", "");
+		String input = Avisos.perguntar(owner, "Nome do novo esquema:", "");
 		if (input == null || input.trim().isEmpty()) {
 			return;
 		}
 		String schemaName = input.trim();
 		Conexao ws = owner.activeWorkspace();
 		owner.statusBar().setText(" Criando esquema \"" + schemaName + "\"...");
-		new SwingWorker<List<String>, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<List<String>, Void>() {
 			@Override
 			protected List<String> doInBackground() throws Exception {
 				Connection conn = ws.mgr.getConnection();
@@ -971,7 +975,7 @@ public final class ObjectExplorerController {
 					if (ws == owner.activeWorkspace() && ws.schema == null) {
 						buildSchemaPicker(schemas);
 					}
-					int open = JOptionPane.showConfirmDialog(owner,
+					int open = Avisos.confirmar(owner,
 							"Esquema \"" + schemaName + "\" criado.\n\nDeseja abri-lo agora?",
 							"Criar esquema", JOptionPane.YES_NO_OPTION);
 					if (open == JOptionPane.YES_OPTION && ws == owner.activeWorkspace()) {
@@ -982,7 +986,7 @@ public final class ObjectExplorerController {
 					owner.statusBar().setText(" Falha ao criar esquema.");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	private void deleteSchema(String schemaName) {
@@ -990,7 +994,7 @@ public final class ObjectExplorerController {
 			owner.statusBar().setText(" Conecte-se a um servidor antes de excluir um esquema.");
 			return;
 		}
-		String typed = JOptionPane.showInputDialog(owner,
+		String typed = Avisos.perguntar(owner,
 				"Isto apaga TODAS as tabelas, dados, views, triggers e procedures\n"
 						+ "do esquema \"" + schemaName + "\" — SEM VOLTA.\n\n"
 						+ "Para confirmar, digite o nome exato do esquema:",
@@ -999,7 +1003,7 @@ public final class ObjectExplorerController {
 			return;
 		}
 		if (!typed.equals(schemaName)) {
-			JOptionPane.showMessageDialog(owner,
+			Avisos.mensagem(owner,
 					"O nome digitado não confere com \"" + schemaName + "\". Nada foi excluído.",
 					"Excluir esquema", JOptionPane.WARNING_MESSAGE);
 			return;
@@ -1007,7 +1011,7 @@ public final class ObjectExplorerController {
 		Conexao ws = owner.activeWorkspace();
 		boolean wasOpenSchema = owner.currentSchema() != null && schemaName.equals(owner.currentSchema().name());
 		owner.statusBar().setText(" Excluindo esquema \"" + schemaName + "\"...");
-		new SwingWorker<List<String>, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<List<String>, Void>() {
 			@Override
 			protected List<String> doInBackground() throws Exception {
 				Connection conn = ws.mgr.getConnection();
@@ -1035,12 +1039,12 @@ public final class ObjectExplorerController {
 					owner.statusBar().setText(" Falha ao excluir esquema.");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	public void runQuery(Conexao ws, String sql, java.util.function.Consumer<List<Object[]>> onRows,
 			java.util.function.Consumer<Exception> onErr) {
-		new SwingWorker<List<Object[]>, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<List<Object[]>, Void>() {
 			@Override
 			protected List<Object[]> doInBackground() throws Exception {
 				Connection conn = ws.mgr.getConnection();
@@ -1070,13 +1074,13 @@ public final class ObjectExplorerController {
 					onErr.accept(ex);
 				}
 			}
-		}.execute();
+		});
 	}
 
 	void runQueryWithColumns(Conexao ws, String sql,
 			java.util.function.BiConsumer<List<String>, List<Object[]>> onResult,
 			java.util.function.Consumer<Exception> onErr) {
-		new SwingWorker<Object[], Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<Object[], Void>() {
 			@Override
 			protected Object[] doInBackground() throws Exception {
 				Connection conn = ws.mgr.getConnection();
@@ -1112,7 +1116,7 @@ public final class ObjectExplorerController {
 					onErr.accept(ex);
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/** Visibilidade de pacote (nao mais private): FERRAMENTAS da sidebar unificada tambem chama (ver {@code MainWindow#buildLeftSide}). */
@@ -1147,7 +1151,7 @@ public final class ObjectExplorerController {
 				users.add(new DbUserInfo(user, host, locked, expired));
 			}
 			owner.statusBar().setText(" Carregando lista de esquemas...");
-			new SwingWorker<List<String>, Void>() {
+			Tarefas.emSegundoPlano(new SwingWorker<List<String>, Void>() {
 				@Override
 				protected List<String> doInBackground() throws Exception {
 					return owner.metadataService().listSchemas(ws.mgr.getConnection());
@@ -1165,14 +1169,14 @@ public final class ObjectExplorerController {
 					} catch (Exception ex) {
 						Throwable cause = ex instanceof java.util.concurrent.ExecutionException ? ex.getCause() : ex;
 						owner.statusBar().setText(" Falha ao listar esquemas.");
-						JOptionPane.showMessageDialog(owner, "Falha ao listar esquemas:\n" + cause.getMessage(),
+						Avisos.mensagem(owner, "Falha ao listar esquemas:\n" + cause.getMessage(),
 								"Usuários e privilégios", JOptionPane.ERROR_MESSAGE);
 					}
 				}
-			}.execute();
+			});
 		}, ex -> {
 			owner.statusBar().setText(" Falha ao listar usuários.");
-			JOptionPane.showMessageDialog(owner,
+			Avisos.mensagem(owner,
 					"Falha ao listar usuários do servidor (a conexão pode não ter privilégio para ler mysql.user):\n"
 							+ ex.getMessage(),
 					"Usuários e privilégios", JOptionPane.ERROR_MESSAGE);
@@ -1223,7 +1227,7 @@ public final class ObjectExplorerController {
 		String schemaName = owner.currentSchema().name();
 		List<TableInfo> tables = owner.currentSchema().tables();
 		owner.statusBar().setText(" Carregando relacionamentos de \"" + schemaName + "\"...");
-		new SwingWorker<Object[], Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<Object[], Void>() {
 			@Override
 			protected Object[] doInBackground() throws Exception {
 				Connection conn = ws.mgr.getConnection();
@@ -1245,7 +1249,7 @@ public final class ObjectExplorerController {
 					owner.statusBar().setText(" Falha ao carregar o diagrama ER.");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	public void openEventsReplication() {
@@ -1395,12 +1399,12 @@ public final class ObjectExplorerController {
 				String msgText = row.length > 3 ? String.valueOf(row[3]) : "";
 				sb.append(msgType).append(": ").append(msgText).append('\n');
 			}
-			JOptionPane.showMessageDialog(owner,
+			Avisos.mensagem(owner,
 					sb.length() > 0 ? sb.toString() : "Concluído (sem mensagem do servidor).",
 					"Manutencao de tabela — " + obj.name(), JOptionPane.INFORMATION_MESSAGE);
 		}, ex -> {
 			owner.statusBar().setText(" Falha na manutencao de \"" + obj.name() + "\".");
-			JOptionPane.showMessageDialog(owner, "Falha ao executar manutencao:\n" + ex.getMessage(),
+			Avisos.mensagem(owner, "Falha ao executar manutencao:\n" + ex.getMessage(),
 					"Manutencao de tabela", JOptionPane.ERROR_MESSAGE);
 		});
 	}
@@ -1703,7 +1707,7 @@ public final class ObjectExplorerController {
 
 	private void showObjectProperties(ObjNode obj) {
 		JComponent title = SelectableLabel.of(obj.name());
-		title.setFont(title.getFont().deriveFont(14f));
+		title.setFont(Typography.tamanho(title.getFont(), Typography.TITULO));
 		Typography.primary(title);
 		JComponent sub = SelectableLabel.of(prettyKind(obj.kind()) + "  ·  " + owner.currentSchema().name());
 		Runnable applySubColor = () -> Typography.tertiary(sub);
@@ -1810,7 +1814,7 @@ public final class ObjectExplorerController {
 
 	private void loadTableDetailsInto(ObjNode obj, ResultTableModel colModel, ResultTableModel idxModel,
 			ResultTableModel fkModel) {
-		new SwingWorker<TableDetails, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<TableDetails, Void>() {
 			@Override
 			protected TableDetails doInBackground() throws Exception {
 				Connection conn = owner.connectionManager().getConnection();
@@ -1845,7 +1849,7 @@ public final class ObjectExplorerController {
 					owner.statusBar().setText(" Erro ao carregar detalhes: " + c.getMessage());
 				}
 			}
-		}.execute();
+		});
 	}
 
 	private static String prettyKey(String key) {
@@ -1861,7 +1865,7 @@ public final class ObjectExplorerController {
 	}
 
 	private void loadDefinition(ObjNode obj, JTextArea target) {
-		new SwingWorker<String, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
 			@Override
 			protected String doInBackground() throws Exception {
 				if (!owner.connectionManager().isConnected()) {
@@ -1890,7 +1894,7 @@ public final class ObjectExplorerController {
 				}
 				target.setCaretPosition(0);
 			}
-		}.execute();
+		});
 	}
 
 	static int pickDefinitionColumn(ResultSetMetaData md) throws SQLException {
@@ -1924,7 +1928,7 @@ public final class ObjectExplorerController {
 			return;
 		}
 		owner.statusBar().setText(" Carregando DDL de \"" + obj.name() + "\"...");
-		new SwingWorker<String, Void>() {
+		Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
 			@Override
 			protected String doInBackground() throws Exception {
 				Connection conn = owner.connectionManager().getConnection();
@@ -1942,7 +1946,7 @@ public final class ObjectExplorerController {
 					owner.statusBar().setText(" Falha ao gerar DDL.");
 				}
 			}
-		}.execute();
+		});
 	}
 
 	/**

@@ -228,7 +228,7 @@ final class ColumnMetadataPopup {
         gc.insets = new Insets(1, 0, 1, 12);
 
         JComponent title = textPart(meta.label(), selectable);
-        title.setFont(title.getFont().deriveFont(13f));
+        title.setFont(Typography.tamanho(title.getFont(), Typography.CORPO));
         // Nivel PRIMARIO da escala tipografica (ver Typography) — antes
         // so definia o peso (Bold) sem nenhuma cor explicita, entao o titulo
         // deste popup caia na cor padrao do L&F em vez do alto contraste que
@@ -296,14 +296,14 @@ final class ColumnMetadataPopup {
     private static void addRow(JPanel panel, GridBagConstraints gc, String label, String value, boolean selectable,
             Color valueColor) {
         JLabel labelComp = new JLabel(label + ":");
-        labelComp.setFont(labelComp.getFont().deriveFont(11f));
+        labelComp.setFont(Typography.tamanho(labelComp.getFont(), Typography.LEGENDA));
         // Nivel TERCIARIO (rotulo auxiliar) — ver Typography.
         Typography.tertiary(labelComp);
         gc.gridx = 0;
         panel.add(labelComp, gc);
 
         JComponent valueComp = textPart(value, selectable);
-        valueComp.setFont(valueComp.getFont().deriveFont(11f));
+        valueComp.setFont(Typography.tamanho(valueComp.getFont(), Typography.LEGENDA));
         if (valueColor != null) {
             valueComp.setForeground(valueColor);
         } else {

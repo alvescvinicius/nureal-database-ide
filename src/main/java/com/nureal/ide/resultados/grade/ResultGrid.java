@@ -1,5 +1,7 @@
 package com.nureal.ide.resultados.grade;
 
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.ferramentas.exportacaorelacional.RelationalExportDialog;
 import com.nureal.ide.objetos.TableMetadataCache;
@@ -12,7 +14,6 @@ import com.nureal.ide.resultados.edicao.GridEditController;
 import com.nureal.ide.resultados.filtros.ColumnFilterPopup;
 import com.nureal.ide.resultados.filtros.ColumnValueFilter;
 import com.nureal.ide.resultados.filtros.SmartCellFilter;
-import com.nureal.ide.compartilhado.designsystem.Typography;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
 import com.nureal.ide.compartilhado.designsystem.IconType;
 import com.nureal.ide.compartilhado.designsystem.Icons;
@@ -24,7 +25,6 @@ import com.nureal.ide.compartilhado.log.AppLogger;
 import javax.swing.JCheckBox;
 import javax.swing.JComboBox;
 import javax.swing.JComponent;
-import javax.swing.JLabel;
 import javax.swing.JPanel;
 import javax.swing.JScrollPane;
 import javax.swing.JTable;
@@ -896,7 +896,7 @@ public final class ResultGrid extends JPanel {
         }
         java.awt.Cursor previousCursor = table.getCursor();
         table.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.WAIT_CURSOR));
-        new javax.swing.SwingWorker<Map<String, String>, Void>() {
+        Tarefas.emSegundoPlano(new javax.swing.SwingWorker<Map<String, String>, Void>() {
             @Override
             protected Map<String, String> doInBackground() {
                 return distinctValuesFor(modelColumn);
@@ -911,7 +911,7 @@ public final class ResultGrid extends JPanel {
                     AppLogger.warning("Falha ao calcular valores distintos para autofiltro", ex);
                 }
             }
-        }.execute();
+        });
     }
 
     private void showFilterPopup(int modelColumn, java.awt.Point anchor, Map<String, String> valueLabels) {

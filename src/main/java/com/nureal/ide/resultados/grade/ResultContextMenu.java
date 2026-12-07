@@ -1,5 +1,7 @@
 package com.nureal.ide.resultados.grade;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.resultados.CellContentViewer;
 import com.nureal.ide.resultados.exportacao.GridExporter;
@@ -254,7 +256,7 @@ public final class ResultContextMenu {
                 action.run();
             } catch (Exception ex) {
                 AppLogger.severe("Falha ao executar ação do menu de contexto: " + text, ex);
-                JOptionPane.showMessageDialog(e.getSource() instanceof java.awt.Component c ? DialogUtil.owner(c) : null,
+                Avisos.mensagem(e.getSource() instanceof java.awt.Component c ? DialogUtil.owner(c) : null,
                         "Não foi possível completar \"" + text + "\":\n" + ex.getMessage(),
                         "Erro", JOptionPane.ERROR_MESSAGE);
             }

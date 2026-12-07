@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.administracao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.ferramentas.assistenteddl.DdlAssistantDialog;
@@ -305,7 +309,7 @@ public final class UserManagementDialog {
             }
             String pw = new String(newPasswordField.getPassword());
             if (pw.isBlank()) {
-                JOptionPane.showMessageDialog(dialog, "Informe a nova senha.", "Usuários e privilégios",
+                Avisos.mensagem(dialog, "Informe a nova senha.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -527,7 +531,7 @@ public final class UserManagementDialog {
             }
             List<String> privileges = selectedPrivileges();
             if (privileges.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
+                Avisos.mensagem(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -544,7 +548,7 @@ public final class UserManagementDialog {
             }
             List<String> privileges = selectedPrivileges();
             if (privileges.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
+                Avisos.mensagem(dialog, "Marque ao menos um privilégio.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -562,7 +566,7 @@ public final class UserManagementDialog {
             grantsArea = new JTextArea();
             grantsArea.setEditable(false);
             grantsArea.setFont(SqlEditorPane.monospaceFont(13));
-            grantsArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            grantsArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar");
             Buttons.styleSecondary(refresh);
             refresh.addActionListener(a -> refreshGrants());
@@ -625,7 +629,7 @@ public final class UserManagementDialog {
             c.gridwidth = 2;
             form.add(expireBox, c);
 
-            int result = JOptionPane.showConfirmDialog(dialog, form, "Novo usuário", JOptionPane.OK_CANCEL_OPTION,
+            int result = Avisos.confirmar(dialog, form, "Novo usuário", JOptionPane.OK_CANCEL_OPTION,
                     JOptionPane.PLAIN_MESSAGE);
             if (result != JOptionPane.OK_OPTION) {
                 return;
@@ -634,7 +638,7 @@ public final class UserManagementDialog {
             String host = hostField.getText().trim();
             String pw = new String(pwField.getPassword());
             if (user.isEmpty() || host.isEmpty() || pw.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Preencha usuário, host e senha.", "Novo usuário",
+                Avisos.mensagem(dialog, "Preencha usuário, host e senha.", "Novo usuário",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -689,23 +693,23 @@ public final class UserManagementDialog {
         private DbUserInfo requireSelected() {
             DbUserInfo u = selectedUser();
             if (u == null) {
-                JOptionPane.showMessageDialog(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
+                Avisos.mensagem(dialog, "Selecione um usuário na lista.", "Usuários e privilégios",
                         JOptionPane.WARNING_MESSAGE);
             }
             return u;
         }
 
         private boolean confirm(String message) {
-            return JOptionPane.showConfirmDialog(dialog, message, "Usuários e privilégios",
+            return Avisos.confirmar(dialog, message, "Usuários e privilégios",
                     JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE) == JOptionPane.YES_OPTION;
         }
 
         private void info(String message) {
-            JOptionPane.showMessageDialog(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
+            Avisos.mensagem(dialog, message, "Usuários e privilégios", JOptionPane.INFORMATION_MESSAGE);
         }
 
         private void error(String prefix, Exception ex) {
-            JOptionPane.showMessageDialog(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
+            Avisos.mensagem(dialog, prefix + ":\n" + ex.getMessage(), "Usuários e privilégios",
                     JOptionPane.ERROR_MESSAGE);
         }
 

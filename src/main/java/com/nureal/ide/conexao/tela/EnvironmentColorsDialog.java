@@ -1,5 +1,7 @@
 package com.nureal.ide.conexao.tela;
 
+import com.nureal.ide.compartilhado.designsystem.Buttons;
+
 import java.awt.BasicStroke;
 import java.awt.BorderLayout;
 import java.awt.Color;
@@ -101,6 +103,7 @@ public final class EnvironmentColorsDialog {
                 swatches.add(s);
             }
             JButton other = new JButton("Outra cor...");
+            Buttons.styleSecondary(other);
             other.addActionListener(e -> {
                 Color picked = JColorChooser.showDialog(dialog, "Cor de " + env.label(), chosen.get(env));
                 if (picked != null) {
@@ -127,6 +130,7 @@ public final class EnvironmentColorsDialog {
         hint.setForeground(GridTheme.MUTED_TEXT);
 
         JButton reset = new JButton("Restaurar padrão");
+        Buttons.styleSecondary(reset);
         reset.addActionListener(e -> {
             for (Environment env : Environment.values()) {
                 chosen.put(env, env.defaultColor());
@@ -137,7 +141,9 @@ public final class EnvironmentColorsDialog {
             }
         });
         JButton cancel = new JButton("Cancelar");
+        Buttons.styleSecondary(cancel);
         JButton save = new JButton("Salvar");
+        Buttons.stylePrimary(save);
         boolean[] saved = new boolean[1];
         cancel.addActionListener(e -> dialog.dispose());
         save.addActionListener(e -> {

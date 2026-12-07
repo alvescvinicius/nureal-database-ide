@@ -36,7 +36,7 @@ public final class NBadge extends JLabel {
         this.fill = new Color(color.getRed(), color.getGreen(), color.getBlue(), 40);
         setOpaque(false);
         setHorizontalAlignment(SwingConstants.CENTER);
-        setFont(getFont().deriveFont(Font.BOLD, 10f));
+        setFont(Typography.tamanho(getFont(), Font.BOLD, Typography.MINI));
         setForeground(color);
         setBorder(BorderFactory.createEmptyBorder(2, NTheme.SPACE_SM, 2, NTheme.SPACE_SM));
     }

@@ -1,5 +1,9 @@
 package com.nureal.ide.resultados;
 
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.resultados.grade.ResultTableModel;
 import com.nureal.ide.compartilhado.designsystem.IconType;
@@ -84,7 +88,7 @@ public final class CellContentViewer {
         // uma fonte DIFERENTE da usada no resto do app pra qualquer texto em
         // largura fixa (inconsistencia de tipografia).
         area.setFont(SqlEditorPane.monospaceFont(12));
-        area.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+        area.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
         // Cor do texto = cor semantica do TIPO real da coluna (ver
         // GridTheme#colorFor) — mesma identidade visual da grade, pedido do
         // "Sistema Semantico de Cores por Tipo de Dado". Sem tipo conhecido
@@ -149,7 +153,7 @@ public final class CellContentViewer {
     private static void loadClobAsync(Clob clob, JTextArea area, JButton copy) {
         area.setText("Carregando...");
         copy.setEnabled(false);
-        new SwingWorker<String, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
                 long length = clob.length();
@@ -168,12 +172,12 @@ public final class CellContentViewer {
                     area.setText("Falha ao ler o CLOB: " + ex.getMessage());
                 }
             }
-        }.execute();
+        });
     }
 
     private static void loadBlobSummaryAsync(Blob blob, JTextArea area) {
         area.setText("Carregando...");
-        new SwingWorker<String, Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
             @Override
             protected String doInBackground() throws Exception {
                 long length = blob.length();
@@ -194,7 +198,7 @@ public final class CellContentViewer {
                 }
                 area.setCaretPosition(0);
             }
-        }.execute();
+        });
     }
 
     private static void copyToClipboard(String text) {

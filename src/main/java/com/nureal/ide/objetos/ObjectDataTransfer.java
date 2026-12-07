@@ -1,5 +1,9 @@
 package com.nureal.ide.objetos;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.ferramentas.backup.BackupRestoreDialog;
 import com.nureal.ide.ferramentas.importacaocsv.CsvImportDialog;
 import com.nureal.ide.ferramentas.populador.TablePopulatorDialog;
@@ -53,7 +57,7 @@ final class ObjectDataTransfer {
         }
         var profile = owner.activeWorkspace().profile;
         if (profile.provider() != null && profile.provider() != ProviderType.MYSQL) {
-            JOptionPane.showMessageDialog(owner,
+            Avisos.mensagem(owner,
                     "Backup/restauracao usa mysqldump/mysql e, por enquanto, só esta disponível para conexões MySQL.",
                     "Backup / Restauração", JOptionPane.INFORMATION_MESSAGE);
             return;
@@ -75,7 +79,7 @@ final class ObjectDataTransfer {
     private void runBackup(MySqlDumpRunner.BackupOptions options, java.nio.file.Path outputFile,
             java.util.function.Consumer<String> onLogLine, java.util.function.Consumer<MySqlDumpRunner.RunResult> onDone,
             java.util.function.Consumer<Exception> onError) {
-        new SwingWorker<MySqlDumpRunner.RunResult, String>() {
+        Tarefas.emSegundoPlano(new SwingWorker<MySqlDumpRunner.RunResult, String>() {
             @Override
             protected MySqlDumpRunner.RunResult doInBackground() throws Exception {
                 return backupPort.backup(options, outputFile, this::publish);
@@ -99,13 +103,13 @@ final class ObjectDataTransfer {
                     onError.accept(ex);
                 }
             }
-        }.execute();
+        });
     }
 
     private void runRestore(MySqlDumpRunner.RestoreOptions options, java.nio.file.Path inputFile,
             java.util.function.Consumer<String> onLogLine, java.util.function.Consumer<MySqlDumpRunner.RunResult> onDone,
             java.util.function.Consumer<Exception> onError) {
-        new SwingWorker<MySqlDumpRunner.RunResult, String>() {
+        Tarefas.emSegundoPlano(new SwingWorker<MySqlDumpRunner.RunResult, String>() {
             @Override
             protected MySqlDumpRunner.RunResult doInBackground() throws Exception {
                 return backupPort.restore(options, inputFile, this::publish);
@@ -129,7 +133,7 @@ final class ObjectDataTransfer {
                     onError.accept(ex);
                 }
             }
-        }.execute();
+        });
     }
 
     void importCsv(ObjectExplorerController.ObjNode obj) {
@@ -148,7 +152,7 @@ final class ObjectDataTransfer {
         String schemaName = owner.currentSchema().name();
         List<ColumnInfo> tableColumns = obj.table() != null ? obj.table().columns() : List.of();
         owner.statusBar().setText(" Lendo " + file.getName() + "...");
-        new SwingWorker<Object[], Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<Object[], Void>() {
             @Override
             protected Object[] doInBackground() throws Exception {
                 List<String> headers = null;
@@ -175,7 +179,7 @@ final class ObjectDataTransfer {
                     List<String[]> rows = (List<String[]>) result[1];
                     owner.statusBar().setText(" Pronto.");
                     if (rows.isEmpty()) {
-                        JOptionPane.showMessageDialog(owner,
+                        Avisos.mensagem(owner,
                                 "O arquivo não tem linhas de dados (só cabecalho, ou esta vazio).",
                                 "Importar CSV", JOptionPane.WARNING_MESSAGE);
                         return;
@@ -185,17 +189,17 @@ final class ObjectDataTransfer {
                                     schema, tableName, targetColumns, csvRows, onProgress, onOk, onErr));
                 } catch (Exception ex) {
                     owner.statusBar().setText(" Falha ao ler o arquivo CSV.");
-                    JOptionPane.showMessageDialog(owner, "Falha ao ler o arquivo:\n" + ex.getMessage(),
+                    Avisos.mensagem(owner, "Falha ao ler o arquivo:\n" + ex.getMessage(),
                             "Importar CSV", JOptionPane.ERROR_MESSAGE);
                 }
             }
-        }.execute();
+        });
     }
 
     private void runCsvImport(Conexao ws, String schema, String table, List<String> columns, List<String[]> rows,
             java.util.function.IntConsumer onProgress, Runnable onSuccess,
             java.util.function.Consumer<Exception> onErr) {
-        new SwingWorker<Void, Integer>() {
+        Tarefas.emSegundoPlano(new SwingWorker<Void, Integer>() {
             private static final int BATCH_SIZE = 500;
 
             @Override
@@ -267,7 +271,7 @@ final class ObjectDataTransfer {
                     onErr.accept(ex);
                 }
             }
-        }.execute();
+        });
     }
 
     /**
@@ -287,7 +291,7 @@ final class ObjectDataTransfer {
         String schemaName = owner.currentSchema().name();
         String tableName = obj.name();
         owner.statusBar().setText(" Carregando estrutura de \"" + tableName + "\"...");
-        new SwingWorker<Object[], Void>() {
+        Tarefas.emSegundoPlano(new SwingWorker<Object[], Void>() {
             @Override
             protected Object[] doInBackground() throws Exception {
                 Connection conn = ws.mgr.getConnection();
@@ -311,6 +315,6 @@ final class ObjectDataTransfer {
                     owner.statusBar().setText(" Falha ao carregar estrutura da tabela.");
                 }
             }
-        }.execute();
+        });
     }
 }

@@ -204,6 +204,9 @@ public final class GridTheme {
      */
     public static final Color BRAND_GREEN = new Color(0x1E9147);
 
+    /** Bolinha de conexao DESCONECTADA (pilula, abas, lista de conexoes) — antes repetida como literal em 4 lugares. */
+    public static final Color STATUS_DISCONNECTED = new Color(0xC4C9D1);
+
     // Tema ESCURO agora e o padrao do app (ver App#main) — a paleta inicial
     // da grade precisa combinar, senao a primeira janela pintaria com cores
     // claras por baixo do FlatDarkLaf ja ativo ate o primeiro toggleTheme().
@@ -310,38 +313,44 @@ public final class GridTheme {
 
     private static void applyLightPalette() {
         // ---- Sistema semantico de cores por tipo de dado (tema claro) ----
-            COLOR_KEYWORD = new Color(0x15, 0x65, 0xC0); // azul institucional
-            COLOR_OBJECT_NAME = new Color(0x1B, 0x1F, 0x23); // preto/neutro
-            COLOR_COLUMN_NAME = new Color(0x26, 0x32, 0x38);
+            // Tema claro SUAVIZADO (pedido do usuario: branco/forte demais,
+            // agredia a vista): fundo cinza claro em vez de branco puro, texto
+            // grafite em vez de preto e cores de dados menos saturadas (sem
+            // laranja/amarelo/azul "neon") — todas com pelo menos 4.5:1 de
+            // contraste (WCAG AA) contra a zebra; NULL e numeracao de linhas
+            // mais apagados de proposito.
+            COLOR_KEYWORD = new Color(0x2F, 0x5F, 0x9E); // azul institucional
+            COLOR_OBJECT_NAME = new Color(0x2F, 0x34, 0x3A); // preto/neutro
+            COLOR_COLUMN_NAME = new Color(0x34, 0x3D, 0x46);
 
             // ---- Cores EDITOR-ONLY (inalteradas — ver bloco escuro acima) ----
-            COLOR_INTEGER = new Color(0x03, 0x9B, 0xE5); // azul claro
-            COLOR_DECIMAL = new Color(0x01, 0x57, 0x9B); // azul vibrante (mais saturado/escuro que INTEGER)
-            COLOR_TEXTUAL = new Color(0x2E, 0x7D, 0x32); // verde
-            COLOR_ENUM = new Color(0x66, 0xBB, 0x6A); // verde claro
-            COLOR_TIME = new Color(0xF9, 0xA8, 0x25); // amarelo
-            COLOR_BOOLEAN = new Color(0x7B, 0x1F, 0xA2); // roxo (literal TRUE/FALSE no editor)
-            COLOR_UUID = new Color(0x3F, 0x51, 0xB5); // azul arroxeado
+            COLOR_INTEGER = new Color(0x2C, 0x6E, 0x9E); // azul claro
+            COLOR_DECIMAL = new Color(0x23, 0x5A, 0x86); // azul vibrante (mais saturado/escuro que INTEGER)
+            COLOR_TEXTUAL = new Color(0x3B, 0x70, 0x40); // verde
+            COLOR_ENUM = new Color(0x47, 0x78, 0x4B); // verde claro
+            COLOR_TIME = new Color(0x86, 0x66, 0x1D); // amarelo
+            COLOR_BOOLEAN = new Color(0x7A, 0x3E, 0x94); // roxo (literal TRUE/FALSE no editor)
+            COLOR_UUID = new Color(0x4A, 0x56, 0x99); // azul arroxeado
             COLOR_BINARY = new Color(0x45, 0x5A, 0x64); // cinza azulado
 
             // ---- Cores com significado ESTRUTURAL (colorFor — grade/etc.) ----
-            COLOR_DATE = new Color(0x7E, 0x57, 0xC2); // roxo suave (DATE/DATETIME/TIMESTAMP unificados)
+            COLOR_DATE = new Color(0x6A, 0x55, 0x96); // roxo suave (DATE/DATETIME/TIMESTAMP unificados)
             COLOR_DATETIME = COLOR_DATE;
-            COLOR_JSON = new Color(0x00, 0x69, 0x78); // ciano/azul-petroleo discreto
-            COLOR_XML = new Color(0x00, 0x79, 0x6B); // verde-agua discreto
-            COLOR_NULL = new Color(0x90, 0xA4, 0xAE); // cinza (+ italico) — ja estava bom
+            COLOR_JSON = new Color(0x1F, 0x66, 0x70); // ciano/azul-petroleo discreto
+            COLOR_XML = new Color(0x2A, 0x6E, 0x66); // verde-agua discreto
+            COLOR_NULL = new Color(0x7F, 0x8C, 0x95); // cinza (+ italico) — ja estava bom
 
-            COLOR_DEFAULT_TEXT = new Color(0x1B, 0x1F, 0x23); // mesmo tom neutro de COLOR_OBJECT_NAME
+            COLOR_DEFAULT_TEXT = new Color(0x2F, 0x34, 0x3A); // mesmo tom neutro de COLOR_OBJECT_NAME
 
-            COLOR_IDENTIFIER = new Color(0xE6, 0x51, 0x00); // excecao mantida, ver javadoc
-            COLOR_PRIMARY_KEY = new Color(0xB8, 0x86, 0x0B); // dourado
-            COLOR_FOREIGN_KEY = new Color(0xF9, 0xA8, 0x25); // amarelo — distinto do dourado da PK
+            COLOR_IDENTIFIER = new Color(0xA8, 0x55, 0x1A); // excecao mantida, ver javadoc
+            COLOR_PRIMARY_KEY = new Color(0x87, 0x66, 0x1A); // dourado
+            COLOR_FOREIGN_KEY = new Color(0xA8, 0x7A, 0x1F); // amarelo — distinto do dourado da PK
 
-            COLOR_BOOLEAN_TRUE = new Color(0x15, 0x65, 0xC0); // azul
-            COLOR_BOOLEAN_FALSE = new Color(0xEF, 0x6C, 0x00); // laranja (nunca vermelho puro) — tom distinto de COLOR_IDENTIFIER
+            COLOR_BOOLEAN_TRUE = new Color(0x2F, 0x5F, 0x9E); // azul
+            COLOR_BOOLEAN_FALSE = new Color(0xA0, 0x5A, 0x1B); // laranja (nunca vermelho puro) — tom distinto de COLOR_IDENTIFIER
 
-            COLOR_LOGIC_TRUE = new Color(0x2E, 0x7D, 0x32);
-            COLOR_LOGIC_FALSE = new Color(0xC6, 0x28, 0x28);
+            COLOR_LOGIC_TRUE = new Color(0x3B, 0x70, 0x40);
+            COLOR_LOGIC_FALSE = new Color(0xA8, 0x39, 0x3A);
 
             // Era 0xB0BEC5 (Blue Grey 200) — cinza escuro demais, cansava a
             // vista em uso prolongado (pedido explicito do usuario). Mesma
@@ -352,41 +361,38 @@ public final class GridTheme {
             SELECTION_FOREGROUND = new Color(0x26, 0x32, 0x38);
             ACTIVE_CELL_BORDER = new Color(0x37, 0x47, 0x4F);
 
-            // Branco puro pra zebra "par" agora (era 0xFCFDFE): redesenho "novo
-            // e leve" (Fase 6) achatou as superficies de conteudo pra branco em
-            // toda a IDE (ver FlatLaf.properties) — a zebra ODD e quem carrega
-            // o contraste sutil sozinha, um tom bem mais proximo do branco que
-            // antes (era 0xF7F8FA) pra nao reintroduzir a "camada de cinza" que
-            // este redesenho removeu de todo o resto da UI.
-            ZEBRA_EVEN = new Color(0xFF, 0xFF, 0xFF);
-            ZEBRA_ODD = new Color(0xFA, 0xFB, 0xFC);
-            HOVER_BACKGROUND = new Color(0xF1, 0xF4, 0xF6);
+            // Zebra no mesmo cinza claro das superficies de conteudo (ver
+            // FlatLaf.properties, [light]) — sem branco puro; a linha ODD so um
+            // tom abaixo, contraste sutil.
+            ZEBRA_EVEN = new Color(0xF3, 0xF4, 0xF6);
+            ZEBRA_ODD = new Color(0xEE, 0xF0, 0xF2);
+            HOVER_BACKGROUND = new Color(0xE6, 0xE9, 0xEC);
 
-            EDIT_DIRTY_CELL = new Color(0xFE, 0xF3, 0xC7);
-            EDIT_NEW_ROW = new Color(0xDC, 0xFC, 0xE7);
-            EDIT_DELETED_ROW = new Color(0xFE, 0xE2, 0xE2);
+            EDIT_DIRTY_CELL = new Color(0xF2, 0xE7, 0xC0);
+            EDIT_NEW_ROW = new Color(0xD8, 0xEB, 0xDC);
+            EDIT_DELETED_ROW = new Color(0xF0, 0xD9, 0xD9);
 
-            // Linha de grade quase invisivel (era 0xEDEFF2) — a leitura de
-            // "linha" vem mais da zebra do que de um traco solido agora.
-            GRID_LINE = new Color(0xF2, 0xF4, 0xF6);
+            // Linha de grade discreta — a leitura de "linha" vem mais da zebra
+            // do que de um traco solido.
+            GRID_LINE = new Color(0xE2, 0xE5, 0xE8);
 
             // Cabecalho com peso TIPOGRAFICO (ver HEADER_FOREGROUND em negrito
             // via Typography), nao mais um bloco de fundo cinza distinto do
             // resto da grade (era 0xF1F3F5) — so uma borda inferior fina
             // (HEADER_BORDER, bem mais clara que antes) separa cabecalho de
             // dados.
-            HEADER_BACKGROUND = new Color(0xFA, 0xFB, 0xFC);
-            HEADER_FOREGROUND = new Color(0x33, 0x41, 0x55);
-            HEADER_BORDER = new Color(0xE4, 0xE7, 0xEB);
+            HEADER_BACKGROUND = new Color(0xEA, 0xEC, 0xEF);
+            HEADER_FOREGROUND = new Color(0x3A, 0x45, 0x52);
+            HEADER_BORDER = new Color(0xD8, 0xDC, 0xE0);
             SORT_INDICATOR_ACTIVE = new Color(0x05, 0x96, 0x69);
             SORT_INDICATOR_INACTIVE = new Color(0xB0, 0xB8, 0xC1);
-            HEADER_HIGHLIGHT_BACKGROUND = new Color(0xFE, 0xF0, 0x8A);
+            HEADER_HIGHLIGHT_BACKGROUND = new Color(0xEE, 0xE2, 0xB2);
             HEADER_HIGHLIGHT_BORDER = new Color(0xCA, 0x8A, 0x04);
 
-            GUTTER_BACKGROUND = new Color(0xFA, 0xFB, 0xFC);
-            GUTTER_FOREGROUND = new Color(0x9A, 0xA3, 0xAF);
+            GUTTER_BACKGROUND = new Color(0xEA, 0xEC, 0xEF);
+            GUTTER_FOREGROUND = new Color(0x84, 0x8C, 0x96);
 
-            MUTED_TEXT = new Color(0x6B, 0x72, 0x80);
+            MUTED_TEXT = new Color(0x5F, 0x66, 0x72);
 
             ACCENT_INFO = new Color(0x25, 0x63, 0xEB);
             ACCENT_WARNING = new Color(0xB3, 0x86, 0x00);

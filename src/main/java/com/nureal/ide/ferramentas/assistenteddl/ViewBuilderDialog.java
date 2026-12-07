@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.assistenteddl;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -184,7 +188,7 @@ public final class ViewBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             selectArea = new RSyntaxTextArea(initialSelect);
             SqlEditorPane.styleEditableSql(selectArea);
-            selectArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            selectArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             panel.add(new JLabel(editMode ? "Edite o SELECT (substitui a view inteira ao executar):"
                     : "Escreva o SELECT que a view vai expor:"), BorderLayout.NORTH);
             panel.add(new JScrollPane(selectArea), BorderLayout.CENTER);
@@ -196,7 +200,7 @@ public final class ViewBuilderDialog {
             panel.setBorder(BorderFactory.createEmptyBorder(8, 10, 8, 10));
             previewArea = new RSyntaxTextArea();
             SqlEditorPane.styleAsReadOnlySql(previewArea);
-            previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             JButton refresh = new JButton("Atualizar pré-visualização");
             refresh.addActionListener(a -> refreshPreview());
             JButton copy = new JButton("Copiar");
@@ -247,7 +251,7 @@ public final class ViewBuilderDialog {
             try {
                 sql = buildStatement();
             } catch (SqlBuilderValidationException ex) {
-                JOptionPane.showMessageDialog(dialog, ex.getMessage(), "Nova/editar view", JOptionPane.WARNING_MESSAGE);
+                Avisos.mensagem(dialog, ex.getMessage(), "Nova/editar view", JOptionPane.WARNING_MESSAGE);
                 tabs.setSelectedIndex(0);
                 return;
             }
@@ -255,7 +259,7 @@ public final class ViewBuilderDialog {
                 return;
             }
             runner.run(java.util.List.of(sql), () -> {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         editMode ? "View \"" + viewName + "\" atualizada com sucesso."
                                 : "View \"" + nameField.getText().trim() + "\" criada com sucesso.",
                         "Nova/editar view", JOptionPane.INFORMATION_MESSAGE);
@@ -263,7 +267,7 @@ public final class ViewBuilderDialog {
                     onSuccess.run();
                 }
                 dialog.dispose();
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao executar:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao executar:\n" + ex.getMessage(),
                     "Nova/editar view", JOptionPane.ERROR_MESSAGE));
         }
 

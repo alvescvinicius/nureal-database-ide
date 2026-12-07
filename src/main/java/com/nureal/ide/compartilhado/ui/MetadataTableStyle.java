@@ -1,4 +1,6 @@
 package com.nureal.ide.compartilhado.ui;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
 
 import java.awt.Component;
@@ -101,7 +103,7 @@ public final class MetadataTableStyle {
         public Component getTableCellRendererComponent(JTable table, Object value, boolean isSelected,
                 boolean hasFocus, int row, int column) {
             super.getTableCellRendererComponent(table, value, isSelected, hasFocus, row, column);
-            setBorder(BorderFactory.createEmptyBorder(0, 8, 0, 8));
+            setBorder(BorderFactory.createEmptyBorder(0, Spacing.SM, 0, Spacing.SM));
             if (!isSelected) {
                 setBackground((row % 2 == 0) ? GridTheme.ZEBRA_EVEN : GridTheme.ZEBRA_ODD);
                 setForeground(GridTheme.COLOR_TEXTUAL);

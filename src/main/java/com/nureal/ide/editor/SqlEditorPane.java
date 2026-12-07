@@ -1,5 +1,7 @@
 package com.nureal.ide.editor;
+
 import com.nureal.ide.compartilhado.designsystem.ThemeManager;
+import com.nureal.ide.compartilhado.sql.SqlClipboard;
 import com.nureal.ide.compartilhado.designsystem.Density;
 import com.nureal.ide.compartilhado.designsystem.IconType;
 import com.nureal.ide.compartilhado.designsystem.IconTheme;
@@ -23,30 +25,17 @@ import org.fife.ui.rsyntaxtextarea.Theme;
 import org.fife.ui.rsyntaxtextarea.Token;
 import org.fife.ui.rsyntaxtextarea.TokenTypes;
 import org.fife.ui.rtextarea.RTextScrollPane;
-import org.fife.ui.rtextarea.SearchContext;
-import org.fife.ui.rtextarea.SearchEngine;
-import org.fife.ui.rtextarea.SearchResult;
 
 import javax.swing.AbstractAction;
 import javax.swing.BorderFactory;
-import javax.swing.BoxLayout;
 import javax.swing.JButton;
-import javax.swing.JCheckBox;
 import javax.swing.JComponent;
-import javax.swing.JDialog;
 import javax.swing.JLabel;
 import javax.swing.JPanel;
-import javax.swing.JRootPane;
-import javax.swing.JScrollPane;
-import javax.swing.JTextArea;
-import javax.swing.JTextField;
 import javax.swing.KeyStroke;
 import javax.swing.JMenuItem;
 import javax.swing.JPopupMenu;
 import javax.swing.SwingUtilities;
-import javax.swing.Timer;
-import javax.swing.event.DocumentEvent;
-import javax.swing.event.DocumentListener;
 import javax.swing.text.BadLocationException;
 import javax.swing.text.DefaultHighlighter;
 import javax.swing.text.Highlighter;
@@ -65,7 +54,6 @@ import java.awt.GraphicsEnvironment;
 import java.awt.Rectangle;
 import java.awt.Shape;
 import java.awt.Toolkit;
-import java.awt.Window;
 import java.awt.datatransfer.DataFlavor;
 import java.awt.datatransfer.Transferable;
 import java.awt.event.ActionEvent;
@@ -79,16 +67,12 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
-import java.util.LinkedList;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
-import java.util.regex.PatternSyntaxException;
 
 /**
  * Uma aba de edicao SQL: editor com syntax highlighting e autocomplete.
@@ -149,31 +133,6 @@ public class SqlEditorPane extends JPanel {
     // apontando para outro lugar no momento.
     private String schema;
 
-    private final SearchContext searchContext = new SearchContext();
-    private JPanel findBar;
-    private JDialog findPopup;
-    private JTextField findField;
-    private JTextField replaceField;
-    private JCheckBox matchCaseBtn;
-    private JCheckBox wholeWordBtn;
-    private JCheckBox regexBtn;
-    /**
-     * Historico de "Localizar"/"Substituir" — pedido explicito do usuario
-     * ("Algo que sinto falta em praticamente todos os editores"). Estatico
-     * (compartilhado por TODAS as abas, nao por instancia): o usuario
-     * espera o mesmo historico ao trocar de aba, igual buscadores de
-     * editores de texto reais — nao persistido em disco (some ao fechar a
-     * IDE), so em memoria durante a sessao.
-     */
-    private static final LinkedList<String> FIND_HISTORY = new LinkedList<>();
-    private static final LinkedList<String> REPLACE_HISTORY = new LinkedList<>();
-    private static final int MAX_HISTORY = 15;
-    /** Quantas ocorrencias o painel de pre-visualizacao mostra no maximo — ver {@link #updatePreview}. */
-    private static final int MAX_PREVIEW_ENTRIES = 10;
-    private JTextArea previewArea;
-    private JScrollPane previewScroll;
-    private Timer previewDebounce;
-    private JLabel findStatus;
 
     /**
      * Devolve o schema atualmente conectado (ou {@code null}, sem conexao/
@@ -209,8 +168,8 @@ public class SqlEditorPane extends JPanel {
 
     /**
      * Construtor da aba de SQL. Dois callbacks NULL-SAFE servem a fileira de acoes rapidas do canto direito da barra de contexto
-     * (ver {@link #buildQuickActionRow}): {@code onToggleExpand} (icone de
-     * expandir/recolher o editor) e {@code onMoreOptions} (icone de "mais
+     * (ver {@link #buildQuickActionRow}): {@code onToggleExpand} (acao do icone de
+     * expandir/recolher o editor — a dica e o atalho vem dela) e {@code onMoreOptions} (icone de "mais
      * opcoes", recebe o proprio botao como ancora para o popup). Qualquer um
      * pode ser {@code null} — o botao correspondente simplesmente nao e
      * criado. O breadcrumb comeca no esquema: o nome da conexao ja aparece
@@ -223,7 +182,7 @@ public class SqlEditorPane extends JPanel {
     public SqlEditorPane(String tabId, SqlCompletionProviderRSyntax provider, Runnable onRun,
             Supplier<SqlFormatter> formatterSupplier, String fontFamily, Supplier<SchemaInfo> schemaSupplier,
             ObjectOpenHandler onOpenObject, Runnable onNavigateBack,
-            Runnable onToggleExpand, Consumer<JComponent> onMoreOptions) {
+            javax.swing.Action onToggleExpand, Consumer<JComponent> onMoreOptions) {
         super(new BorderLayout());
 
         this.tabId = tabId;
@@ -250,7 +209,6 @@ public class SqlEditorPane extends JPanel {
         RTextScrollPane scroll = buildScrollPane();
         add(buildBreadcrumbBar(onRun, onToggleExpand, onMoreOptions), BorderLayout.NORTH);
         add(scroll, BorderLayout.CENTER);
-        buildFindBar();
         installBreadcrumbSync(textArea);
     }
 
@@ -258,9 +216,35 @@ public class SqlEditorPane extends JPanel {
         RSyntaxTextArea area = new RSyntaxTextArea(20, 80) {
             private static final long serialVersionUID = 1L;
 
+            /**
+             * Valor copiado da grade de resultados entra no SQL ja como
+             * literal ('KNCR11', 42, NULL, ou 'A', 'B' de varias linhas) —
+             * exceto se o cursor ja estiver dentro de aspas. Todo colar do
+             * editor (Ctrl+V, Shift+Insert, menu) passa por aqui.
+             */
+            @Override
+            public void paste() {
+                String literal = isEditable() ? SqlClipboard.sqlLiteralOrNull() : null;
+                if (literal != null && !SqlClipboard.insideStringLiteral(lineBeforeSelection(this))) {
+                    beginAtomicEdit();
+                    try {
+                        replaceSelection(literal);
+                    } finally {
+                        endAtomicEdit();
+                    }
+                    return;
+                }
+                super.paste();
+            }
+
             @Override
             public String getToolTipText(MouseEvent e) {
-                EditorObjectHit hit = resolveObjectAt(viewToModel2D(e.getPoint()));
+                int offset = viewToModel2D(e.getPoint());
+                String error = executionErrorTooltipAt(offset);
+                if (error != null) {
+                    return error;
+                }
+                EditorObjectHit hit = resolveObjectAt(offset);
                 return (hit != null) ? tooltipHtmlFor(hit) : null;
             }
         };
@@ -280,6 +264,17 @@ public class SqlEditorPane extends JPanel {
         area.setTabSize(2);
         area.setText("");
         return area;
+    }
+
+    /** Texto da linha atual ate o inicio da selecao/cursor — ver {@code paste()} em {@link #buildTextArea}. */
+    private static String lineBeforeSelection(RSyntaxTextArea area) {
+        try {
+            int start = area.getSelectionStart();
+            int lineStart = area.getLineStartOffset(area.getLineOfOffset(start));
+            return area.getText(lineStart, start - lineStart);
+        } catch (javax.swing.text.BadLocationException ex) {
+            return "";
+        }
     }
 
     private void configureTextAreaAppearance(String fontFamily) {
@@ -352,30 +347,33 @@ public class SqlEditorPane extends JPanel {
     }
 
     /**
-     * Ctrl+F / Ctrl+H abrem a MESMA barra (localizar + substituir ja
-     * aparecem juntos, sem aba separada) — mas cada um foca o campo que o
-     * usuario espera pelo atalho: Ctrl+F -> "Localizar", Ctrl+H ->
-     * "Substituir" (convencao de Word/VS Code/etc.). Antes os dois focavam
-     * sempre "Localizar", entao Ctrl+H nao se comportava diferente de Ctrl+F
-     * — corrigido aqui.
+     * Ctrl+F / Ctrl+H abrem a janela {@link FindReplaceDialog} na aba
+     * Localizar / Substituir; F3 / Shift+F3 repetem a ultima busca (proxima /
+     * anterior) sem precisar abrir a janela — mesmas teclas do Notepad++.
      */
     private void bindFindReplaceShortcuts() {
-        AbstractAction showFind = new AbstractAction() {
+        bindEditorKey("control F", "show-find", () -> FindReplaceDialog.open(textArea, undoManager, 0));
+        bindEditorKey("control H", "show-replace", () -> FindReplaceDialog.open(textArea, undoManager, 1));
+        bindEditorKey("F3", "find-next", () -> FindReplaceDialog.repeat(textArea, undoManager, true));
+        bindEditorKey("shift F3", "find-previous", () -> FindReplaceDialog.repeat(textArea, undoManager, false));
+        // Com a janela aberta, o editor que recebe o foco (troca de aba de
+        // SQL) passa a ser o alvo dela.
+        textArea.addFocusListener(new java.awt.event.FocusAdapter() {
+            @Override
+            public void focusGained(java.awt.event.FocusEvent e) {
+                FindReplaceDialog.retargetIfOpen(textArea, undoManager);
+            }
+        });
+    }
+
+    private void bindEditorKey(String keyStroke, String id, Runnable action) {
+        textArea.getInputMap().put(KeyStroke.getKeyStroke(keyStroke), id);
+        textArea.getActionMap().put(id, new AbstractAction() {
             @Override
             public void actionPerformed(ActionEvent e) {
-                showFindBar(false);
+                action.run();
             }
-        };
-        AbstractAction showReplace = new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                showFindBar(true);
-            }
-        };
-        textArea.getInputMap().put(KeyStroke.getKeyStroke("control F"), "show-find");
-        textArea.getInputMap().put(KeyStroke.getKeyStroke("control H"), "show-replace");
-        textArea.getActionMap().put("show-find", showFind);
-        textArea.getActionMap().put("show-replace", showReplace);
+        });
     }
 
     /** Caixa: Ctrl+U / Ctrl+Shift+U -> MAIUSCULAS ; Ctrl+L / Ctrl+Shift+L -> minusculas. */
@@ -781,18 +779,6 @@ public class SqlEditorPane extends JPanel {
         if (breadcrumbLabel != null) {
             breadcrumbLabel.setForeground(breadcrumbForeground());
         }
-        // findBar (barra de localizar/substituir) so fica dentro de uma
-        // Window de verdade ENQUANTO o popup de busca esta aberto (ver
-        // #getOrCreateFindPopup) — o resto do tempo seu ultimo parent e um
-        // JDialog ja fechado, fora de Window.getWindows(), e portanto fora
-        // do alcance do FlatLaf.updateUI() disparado por
-        // MainWindow#toggleTheme. Mesma classe de bug ja corrigida para os
-        // paineis de Conexoes/Historico/SQLs/Salvas (ver AnchoredPopup) —
-        // sem isto, o popup de busca ficava preso no tema de quando a aba
-        // foi criada ate a proxima vez que fosse reaberto.
-        if (findBar != null) {
-            javax.swing.SwingUtilities.updateComponentTreeUI(findBar);
-        }
         repaint();
     }
 
@@ -1124,11 +1110,11 @@ public class SqlEditorPane extends JPanel {
      * {@link #computeBreadcrumb}. Vazio quando nao ha nada reconhecivel sob o
      * cursor (texto comum, palavra-chave, numero, etc.).
      */
-    private JComponent buildBreadcrumbBar(Runnable onRun, Runnable onToggleExpand,
+    private JComponent buildBreadcrumbBar(Runnable onRun, javax.swing.Action onToggleExpand,
             Consumer<JComponent> onMoreOptions) {
         breadcrumbLabel = new JLabel(" ");
         breadcrumbLabel.setForeground(breadcrumbForeground());
-        breadcrumbLabel.setFont(breadcrumbLabel.getFont().deriveFont(Font.PLAIN, 11f));
+        breadcrumbLabel.setFont(Typography.tamanho(breadcrumbLabel.getFont(), Font.PLAIN, Typography.LEGENDA));
         JPanel bar = new JPanel(new BorderLayout());
         bar.setBackground(ThemeManager.chromeBackground());
         bar.add(breadcrumbLabel, BorderLayout.WEST);
@@ -1165,7 +1151,7 @@ public class SqlEditorPane extends JPanel {
      * {@code null}-safe: nenhum botao e criado para o callback que vier
      * {@code null} (alem do Executar, que sempre existe).
      */
-    private JComponent buildQuickActionRow(Runnable onRun, Runnable onToggleExpand,
+    private JComponent buildQuickActionRow(Runnable onRun, javax.swing.Action onToggleExpand,
             Consumer<JComponent> onMoreOptions) {
         JPanel row = new JPanel(new FlowLayout(FlowLayout.RIGHT, 2, 0));
         row.setOpaque(false);
@@ -1176,10 +1162,12 @@ public class SqlEditorPane extends JPanel {
         row.add(runButton);
 
         if (onToggleExpand != null) {
+            // Ligado a acao (e nao a um Runnable solto): a dica vem dela com
+            // o atalho (Ctrl+Shift+1) e o clique e o atalho fazem exatamente o mesmo.
             JButton expandButton = new JButton();
+            expandButton.setHideActionText(true);
+            expandButton.setAction(onToggleExpand);
             Buttons.bindThemedIcon(expandButton, IconType.EXPAND, 13, () -> GridTheme.MUTED_TEXT);
-            expandButton.setToolTipText("Expandir/recolher editor (oculta paineis laterais)");
-            expandButton.addActionListener(e -> onToggleExpand.run());
             row.add(expandButton);
         }
 
@@ -1548,13 +1536,13 @@ public class SqlEditorPane extends JPanel {
      * caso contrario, formata o texto inteiro da aba.
      */
     public void formatText() {
-        // Limpa marcacoes de "localizar todos" (Find) ANTES de trocar o texto:
+        // Limpa marcacoes da busca (destaque ao vivo e "Marcar") ANTES de trocar o texto:
         // elas guardam offsets do documento antigo, e o RSyntaxTextArea
         // continua tentando desenha-las depois do setText()/replaceSelection()
         // — como os offsets nao existem mais no texto novo, viram retangulos
         // tracejados em posicoes erradas (eram percebidos como "quadradinhos
         // verdes" sobre o texto recem-formatado).
-        clearMarks();
+        FindReplaceDialog.clearHighlights(textArea);
 
         // Formatar e uma OPERACAO PROPRIA no historico de desfazer, nunca
         // misturada com digitacao antes/depois (pedido explicito do
@@ -1577,545 +1565,143 @@ public class SqlEditorPane extends JPanel {
         });
     }
 
-    // ---------- Localizar / Substituir ----------
+    // ---------- Destaque do erro de execucao ----------
 
-    private JComponent buildFindBar() {
-        findField = new JTextField(22);
-        replaceField = new JTextField(22);
-        findStatus = new JLabel();
-        Typography.tertiary(findStatus);
+    /** Destaques do ultimo erro de execucao (fundo + sublinhado ondulado) — ver {@link #showExecutionError}. */
+    private final List<Object> errorHighlights = new ArrayList<>();
+    private Object errorLineHighlight;
+    private javax.swing.text.Position errorStart;
+    private javax.swing.text.Position errorEnd;
+    private String errorMessage;
+    private boolean errorClearListenerInstalled;
 
-        // Checkboxes com rotulo por extenso (nao mais "Aa"/"W") — pedido
-        // explicito do usuario: os botoes crípticos exigiam que o usuario
-        // decorasse o que cada abreviacao significava, aumentando a carga
-        // cognitiva. "Expressao regular" e novo: o SearchContext ja aceitava
-        // regex (SearchEngine da RSyntaxTextArea), so nao havia opcao na UI
-        // pra ligar — ver #configureSearch.
-        matchCaseBtn = new JCheckBox("Diferenciar maiusculas/minusculas");
-        wholeWordBtn = new JCheckBox("Palavra inteira");
-        regexBtn = new JCheckBox("Expressão regular");
-        for (JCheckBox cb : new JCheckBox[] { matchCaseBtn, wholeWordBtn, regexBtn }) {
-            cb.setOpaque(false);
+    /**
+     * Offset no documento onde comeca o SQL que {@link #currentSql()} devolve
+     * (a selecao ou o texto inteiro, sem os espacos do comeco) — para mapear
+     * de volta ao editor a instrucao que deu erro.
+     */
+    public int currentSqlOffset() {
+        String selected = textArea.getSelectedText();
+        boolean useSelection = selected != null && !selected.isBlank();
+        String raw = useSelection ? selected : textArea.getText();
+        int lead = 0;
+        while (lead < raw.length() && raw.charAt(lead) <= ' ') {
+            lead++; // mesma regra do String#trim usado em currentSql()
         }
-
-        // Barra de localizar e construida UMA VEZ e so escondida/mostrada
-        // (nao recriada) — os 3 icones abaixo precisam de Buttons.bindThemedIcon
-        // (nao Icons.get(..., iconColor) resolvido uma unica vez), senao
-        // ficam congelados no tema em que a aba foi aberta (mesmo bug
-        // sistemico corrigido no resto do app, ver Buttons#bindThemedIcon).
-        JButton prev = new JButton();
-        Buttons.bindThemedIcon(prev, IconType.CHEVRON_LEFT, 12, () -> GridTheme.MUTED_TEXT);
-        prev.setToolTipText("Anterior (Shift+Enter)");
-        prev.addActionListener(e -> findPrevious());
-        JButton next = new JButton();
-        Buttons.bindThemedIcon(next, IconType.CHEVRON_RIGHT, 12, () -> GridTheme.MUTED_TEXT);
-        next.setToolTipText("Próximo (Enter)");
-        next.addActionListener(e -> findNext());
-        JButton findHistoryBtn = new JButton();
-        Buttons.bindThemedIcon(findHistoryBtn, IconType.HISTORY, 12, () -> GridTheme.MUTED_TEXT);
-        findHistoryBtn.setToolTipText("Histórico de busca");
-        findHistoryBtn.addActionListener(e -> showHistoryMenu(findHistoryBtn, findField, FIND_HISTORY, this::findNext));
-        JButton replaceOne = new JButton("Substituir");
-        replaceOne.addActionListener(e -> replaceOne());
-        JButton replaceAll = new JButton("Substituir tudo");
-        replaceAll.addActionListener(e -> replaceAll());
-        JButton replaceHistoryBtn = new JButton();
-        Buttons.bindThemedIcon(replaceHistoryBtn, IconType.HISTORY, 12, () -> GridTheme.MUTED_TEXT);
-        replaceHistoryBtn.setToolTipText("Histórico de substituição");
-        replaceHistoryBtn.addActionListener(e -> showHistoryMenu(replaceHistoryBtn, replaceField, REPLACE_HISTORY, null));
-        JButton close = new JButton();
-        Buttons.bindThemedIcon(close, IconType.CLOSE, 12, () -> GridTheme.MUTED_TEXT);
-        close.setToolTipText("Fechar (Esc)");
-        close.addActionListener(e -> hideFindBar());
-
-        findField.addActionListener(e -> findNext());
-        replaceField.addActionListener(e -> replaceOne());
-        bindKey(findField, "shift ENTER", this::findPrevious);
-        bindKey(findField, "ESCAPE", this::hideFindBar);
-        bindKey(replaceField, "ESCAPE", this::hideFindBar);
-
-        // Mesmo padrao do resto do app (ver Buttons#styleIconButton) — antes
-        // eram botoes PADRAO do Swing, unica barra da janela sem nenhum
-        // estilo aplicado. Icone-so (prev/next/close) fica no estilo de
-        // botao-so-de-icone (mesma linguagem da barra de ferramentas); os
-        // dois com texto (Substituir/Substituir tudo) ficam "roundRect" (acao
-        // secundaria, igual qualquer outro botao de texto do app).
-        for (JButton btn : new JButton[] { prev, next, close, findHistoryBtn, replaceHistoryBtn }) {
-            Buttons.styleIconButton(btn);
-        }
-        for (JButton btn : new JButton[] { replaceOne, replaceAll }) {
-            Buttons.styleSecondary(btn);
-        }
-
-        JPanel row1 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        row1.add(new JLabel("Localizar:"));
-        row1.add(findField);
-        row1.add(findHistoryBtn);
-        row1.add(prev);
-        row1.add(next);
-        row1.add(findStatus);
-
-        JPanel row2 = new JPanel(new FlowLayout(FlowLayout.LEFT, 4, 2));
-        row2.add(new JLabel("Substituir:"));
-        row2.add(replaceField);
-        row2.add(replaceHistoryBtn);
-        row2.add(replaceOne);
-        row2.add(replaceAll);
-        row2.add(close);
-
-        // Linha propria pras opcoes (nao mais espremidas ao lado do campo de
-        // busca) — cada uma com rotulo por extenso, ver comentario acima.
-        JPanel row3 = new JPanel(new FlowLayout(FlowLayout.LEFT, 10, 2));
-        row3.add(matchCaseBtn);
-        row3.add(wholeWordBtn);
-        row3.add(regexBtn);
-
-        JComponent previewRow = buildPreviewPanel();
-
-        // Pre-visualizacao ATUALIZADA a cada tecla/opcao alterada (nao so ao
-        // clicar em "Substituir") — pedido explicito do usuario ("o maior
-        // diferencial"): ver exatamente o que vai mudar (util em qualquer
-        // modo, mas critico com regex e grupos de captura "$1", onde um
-        // engano no padrao pode destruir SQL sem o usuario perceber antes
-        // de rodar). Debounce de 150ms: reprocessar o documento inteiro a
-        // CADA tecla digitada seria desperdicio numa aba grande.
-        previewDebounce = new Timer(150, e -> updatePreview());
-        previewDebounce.setRepeats(false);
-        DocumentListener liveUpdate = new DocumentListener() {
-            @Override
-            public void insertUpdate(DocumentEvent e) {
-                previewDebounce.restart();
-            }
-
-            @Override
-            public void removeUpdate(DocumentEvent e) {
-                previewDebounce.restart();
-            }
-
-            @Override
-            public void changedUpdate(DocumentEvent e) {
-                previewDebounce.restart();
-            }
-        };
-        findField.getDocument().addDocumentListener(liveUpdate);
-        replaceField.getDocument().addDocumentListener(liveUpdate);
-        for (JCheckBox cb : new JCheckBox[] { matchCaseBtn, wholeWordBtn, regexBtn }) {
-            cb.addActionListener(e -> updatePreview());
-        }
-
-        findBar = new JPanel();
-        findBar.setLayout(new BoxLayout(findBar, BoxLayout.Y_AXIS));
-        findBar.setBorder(BorderFactory.createEmptyBorder(4, 6, 4, 6));
-        findBar.add(row1);
-        findBar.add(row2);
-        findBar.add(row3);
-        findBar.add(previewRow);
-        return findBar;
-    }
-
-    /** Painel "antes/depois" — ver {@link #updatePreview}. Comeca vazio/escondido (nada digitado ainda). */
-    private JComponent buildPreviewPanel() {
-        previewArea = new JTextArea(6, 40);
-        previewArea.setEditable(false);
-        previewArea.setLineWrap(false);
-        previewArea.setFont(textArea.getFont());
-        previewArea.setTabSize(2);
-        previewScroll = new JScrollPane(previewArea);
-        previewScroll.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createMatteBorder(1, 0, 0, 0, GridTheme.HEADER_BORDER),
-                BorderFactory.createEmptyBorder(4, 0, 0, 0)));
-        previewScroll.setVisible(false);
-        return previewScroll;
+        return (useSelection ? textArea.getSelectionStart() : 0) + lead;
     }
 
     /**
-     * Recalcula a pre-visualizacao "antes → depois" das primeiras
-     * {@link #MAX_PREVIEW_ENTRIES} ocorrencias, SEM tocar no documento real
-     * (ver {@link #computeReplacementPreview}) — so aparece quando ha
-     * "Localizar" preenchido; unico jeito de saber o que seria alterado
-     * antes de clicar em "Substituir"/"Substituir tudo" de verdade.
+     * Destaca em vermelho o trecho {@code [start, end)} onde o banco acusou o
+     * erro (estilo PL/SQL Developer): fundo vermelho translucido + sublinhado
+     * ondulado, a linha inteira levemente avermelhada e a mensagem do banco
+     * na dica ao passar o mouse. Rola ate o trecho. Some na proxima execucao
+     * ou na primeira edicao do texto.
      */
-    private void updatePreview() {
-        String findText = findField.getText();
-        if (findText == null || findText.isEmpty()) {
-            previewScroll.setVisible(false);
-            findBar.revalidate();
-            packFindPopup();
+    public void showExecutionError(int start, int end, String message) {
+        clearExecutionError();
+        int len = textArea.getDocument().getLength();
+        int a = Math.max(0, Math.min(start, len));
+        int b = Math.max(a, Math.min(end, len));
+        if (b == a) {
             return;
         }
-        PreviewResult preview = computeReplacementPreview(findText, replaceField.getText());
-        if (preview == null) {
-            previewArea.setText("Expressão regular inválida.");
-        } else if (preview.entries.isEmpty()) {
-            previewArea.setText("Nenhuma ocorrência encontrada.");
-        } else {
-            StringBuilder sb = new StringBuilder();
-            for (PreviewEntry entry : preview.entries) {
-                sb.append(entry.line).append(": ").append(entry.before).append('\n');
-                sb.append("      -> ").append(entry.after).append('\n');
-            }
-            if (preview.totalCount > preview.entries.size()) {
-                sb.append("\n... e mais ").append(preview.totalCount - preview.entries.size()).append(" ocorrencia(s)");
-            }
-            previewArea.setText(sb.toString());
-            previewArea.setCaretPosition(0);
-        }
-        previewScroll.setVisible(true);
-        findBar.revalidate();
-        packFindPopup();
-    }
-
-    /** Dialogo redimensiona pra caber a pre-visualizacao (que so aparece/some, nunca cresce sem limite — ver {@link #buildPreviewPanel}). */
-    private void packFindPopup() {
-        if (findPopup != null && findPopup.isShowing()) {
-            findPopup.pack();
-        }
-    }
-
-    private record PreviewEntry(int line, String before, String after) {
-    }
-
-    private record PreviewResult(List<PreviewEntry> entries, int totalCount) {
-    }
-
-    /**
-     * Reimplementa o casamento (sem usar {@link SearchEngine}, que so opera
-     * MUTANDO o documento de verdade — inaceitavel pra uma pre-visualizacao
-     * que roda a cada tecla) direto sobre o texto atual, respeitando as
-     * MESMAS opcoes da barra (maiusculas/minusculas, palavra inteira,
-     * regex — ver {@link #configureSearch}). {@code null} = regex invalida
-     * (usuario ainda digitando o padrao).
-     */
-    private PreviewResult computeReplacementPreview(String findText, String replaceText) {
-        Pattern pattern;
+        boolean dark = ThemeManager.current().dark();
+        Color fill = dark ? new Color(255, 82, 82, 70) : new Color(220, 38, 38, 45);
+        Color squiggle = dark ? new Color(0xFF6B6B) : new Color(0xC62828);
+        Color line = dark ? new Color(255, 82, 82, 26) : new Color(220, 38, 38, 18);
         try {
-            pattern = buildPreviewPattern(findText);
-        } catch (PatternSyntaxException ex) {
+            javax.swing.text.Highlighter h = textArea.getHighlighter();
+            errorHighlights.add(h.addHighlight(a, b, new javax.swing.text.DefaultHighlighter.DefaultHighlightPainter(fill)));
+            errorHighlights.add(h.addHighlight(a, b,
+                    new org.fife.ui.rsyntaxtextarea.SquiggleUnderlineHighlightPainter(squiggle)));
+            errorLineHighlight = textArea.addLineHighlight(textArea.getLineOfOffset(a), line);
+            errorStart = textArea.getDocument().createPosition(a);
+            errorEnd = textArea.getDocument().createPosition(b);
+            errorMessage = message;
+            java.awt.geom.Rectangle2D r = textArea.modelToView2D(a);
+            if (r != null) {
+                textArea.scrollRectToVisible(r.getBounds());
+            }
+        } catch (javax.swing.text.BadLocationException ex) {
+            clearExecutionError();
+            return;
+        }
+        installErrorClearListener();
+        textArea.repaint();
+    }
+
+    /** Remove o destaque de erro (nova execucao ou edicao do texto). */
+    public void clearExecutionError() {
+        if (errorHighlights.isEmpty() && errorLineHighlight == null) {
+            return;
+        }
+        for (Object tag : errorHighlights) {
+            textArea.getHighlighter().removeHighlight(tag);
+        }
+        errorHighlights.clear();
+        if (errorLineHighlight != null) {
+            textArea.removeLineHighlight(errorLineHighlight);
+            errorLineHighlight = null;
+        }
+        errorStart = null;
+        errorEnd = null;
+        errorMessage = null;
+        textArea.repaint();
+    }
+
+    /** Qualquer edicao apaga o destaque — o trecho marcado deixa de corresponder ao erro. */
+    private void installErrorClearListener() {
+        if (errorClearListenerInstalled) {
+            return;
+        }
+        errorClearListenerInstalled = true;
+        textArea.getDocument().addDocumentListener(new javax.swing.event.DocumentListener() {
+            private void changed() {
+                if (!errorHighlights.isEmpty()) {
+                    SwingUtilities.invokeLater(SqlEditorPane.this::clearExecutionError);
+                }
+            }
+
+            @Override
+            public void insertUpdate(javax.swing.event.DocumentEvent e) {
+                changed();
+            }
+
+            @Override
+            public void removeUpdate(javax.swing.event.DocumentEvent e) {
+                changed();
+            }
+
+            @Override
+            public void changedUpdate(javax.swing.event.DocumentEvent e) {
+                // so atributos (realce de sintaxe), nao texto
+            }
+        });
+    }
+
+    /** Dica com a mensagem do banco quando o mouse esta sobre o trecho do erro. */
+    private String executionErrorTooltipAt(int offset) {
+        if (errorStart == null || errorMessage == null) {
             return null;
         }
-        String fullText = textArea.getText();
-        Matcher matcher = pattern.matcher(fullText);
-        List<PreviewEntry> entries = new ArrayList<>();
-        int total = 0;
-        int searchFrom = 0;
-        while (searchFrom <= fullText.length() && matcher.find(searchFrom)) {
-            total++;
-            if (entries.size() < MAX_PREVIEW_ENTRIES) {
-                entries.add(buildPreviewEntry(fullText, matcher, replaceText));
-            }
-            searchFrom = (matcher.end() == matcher.start()) ? matcher.end() + 1 : matcher.end();
+        if (offset < errorStart.getOffset() || offset > errorEnd.getOffset()) {
+            return null;
         }
-        return new PreviewResult(entries, total);
+        String text = errorMessage.length() > 400 ? errorMessage.substring(0, 400) + "…" : errorMessage;
+        return "<html><b>Erro na execução</b><br>" + com.nureal.ide.compartilhado.ui.HtmlText.escape(text)
+                .replace("\n", "<br>") + "</html>";
     }
 
-    private Pattern buildPreviewPattern(String findText) {
-        int flags = matchCaseBtn.isSelected() ? 0 : Pattern.CASE_INSENSITIVE;
-        if (regexBtn.isSelected()) {
-            return Pattern.compile(findText, flags);
-        }
-        String quoted = Pattern.quote(findText);
-        String body = wholeWordBtn.isSelected() ? ("\\b" + quoted + "\\b") : quoted;
-        return Pattern.compile(body, flags);
-    }
-
-    private PreviewEntry buildPreviewEntry(String fullText, Matcher matcher, String replaceText) {
-        int lineStart = fullText.lastIndexOf('\n', matcher.start() - 1) + 1;
-        int lineEnd = fullText.indexOf('\n', matcher.end());
-        if (lineEnd < 0) {
-            lineEnd = fullText.length();
-        }
-        String lineText = fullText.substring(lineStart, lineEnd);
-        int lineNumber = 1;
-        for (int i = 0; i < lineStart; i++) {
-            if (fullText.charAt(i) == '\n') {
-                lineNumber++;
-            }
-        }
-        int matchStartInLine = matcher.start() - lineStart;
-        int matchEndInLine = matcher.end() - lineStart;
-        String replacement = regexBtn.isSelected() ? applyBackreferences(matcher, replaceText) : replaceText;
-        String afterLine = lineText.substring(0, matchStartInLine) + replacement + lineText.substring(matchEndInLine);
-        return new PreviewEntry(lineNumber, lineText.strip(), afterLine.strip());
-    }
-
-    /** Substitui {@code $1}, {@code $2}... por {@code matcher.group(n)} — mesma sintaxe de grupo do modo regex. */
-    private static String applyBackreferences(Matcher matcher, String replacement) {
-        if (replacement == null || replacement.isEmpty()) {
-            return "";
-        }
-        StringBuilder out = new StringBuilder();
-        for (int i = 0; i < replacement.length(); i++) {
-            char c = replacement.charAt(i);
-            if (c == '\\' && i + 1 < replacement.length()) {
-                out.append(replacement.charAt(++i));
-            } else if (c == '$' && i + 1 < replacement.length() && Character.isDigit(replacement.charAt(i + 1))) {
-                int j = i + 1;
-                while (j < replacement.length() && Character.isDigit(replacement.charAt(j))) {
-                    j++;
-                }
-                int group = Integer.parseInt(replacement.substring(i + 1, j));
-                String value = (group <= matcher.groupCount()) ? matcher.group(group) : null;
-                out.append(value != null ? value : "");
-                i = j - 1;
-            } else {
-                out.append(c);
-            }
-        }
-        return out.toString();
-    }
-
-    private static void bindKey(JComponent c, String keyStroke, Runnable action) {
-        c.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(keyStroke), keyStroke);
-        c.getActionMap().put(keyStroke, new AbstractAction() {
-            @Override
-            public void actionPerformed(ActionEvent e) {
-                action.run();
-            }
-        });
-    }
+    // ---------- Localizar / Substituir / Marcar ----------
 
     /**
-     * Entrada publica pro icone de busca da toolbar principal (ver
-     * {@code MainWindow#buildSearchIconButton}): abre a MESMA barra de
-     * localizar/substituir de sempre (Ctrl+F), com TODAS as opcoes (buscar,
-     * substituir, proxima/anterior ocorrencia) — pedido explicito do
-     * usuario ("a barra de busca do sql poderia ser icone que abre popup
-     * ou algo assim com todas as opcoes de busca ou substituicao"). Antes
-     * disto a toolbar tinha seu PROPRIO campo de texto (so buscar, sem
-     * substituir) que so encaminhava pra ca — o icone remove esse campo
-     * fixo (~200px sempre reservados na barra) e abre o find/replace
-     * completo direto, sem duplicar nenhuma logica de busca nova.
-     */
-    /**
-     * Alterna (nao so abre): clicar de novo no MESMO icone com a barra ja
-     * aberta agora FECHA ela, em vez de nao fazer nada (so refocar o campo
-     * "Localizar") — pedido explicito do usuario, mesmo comportamento de
-     * "clicar de novo fecha" que os outros popups ancorados da toolbar ja
-     * tem (Objetos/Historico/SQLs/Salvas, ver
-     * {@code MainWindow.AnchoredPopup#toggle}).
+     * Botao de busca da barra principal (ver {@code MainWindow}): abre a
+     * janela Localizar/Substituir/Marcar ({@link FindReplaceDialog}) ou, se
+     * ela ja estiver aberta para este editor, fecha.
      */
     public void openFindReplace() {
-        if (findPopup != null && findPopup.isShowing()) {
-            hideFindBar();
-            return;
-        }
-        showFindBar(false);
-    }
-
-    /**
-     * Mostra a barra de localizar/substituir como um popup flutuante ancorado
-     * no canto superior direito do editor (mesmo padrao visual dos outros
-     * popups da toolbar — Conexoes/Historico/SQLs/Salvas, ver
-     * {@code MainWindow.AnchoredPopup}) em vez da antiga barra fixa na parte
-     * de baixo da aba — pedido explicito do usuario ("poderia abrir um
-     * popup assim como as outras opcoes"). As duas linhas (localizar e
-     * substituir) ja aparecem juntas — nao ha um "modo" separado.
-     *
-     * @param focusReplace {@code true} quando veio de Ctrl+H (foca "Substituir");
-     *                     {@code false} quando veio de Ctrl+F (foca "Localizar").
-     */
-    private void showFindBar(boolean focusReplace) {
-        String sel = textArea.getSelectedText();
-        if (sel != null && !sel.isEmpty() && !sel.contains("\n")) {
-            findField.setText(sel);
-        }
-        JDialog popup = getOrCreateFindPopup();
-        if (!popup.isShowing()) {
-            positionFindPopup(popup);
-            popup.setVisible(true);
-        }
-        JTextField target = focusReplace ? replaceField : findField;
-        target.requestFocusInWindow();
-        target.selectAll();
-        // Recalcula na hora (nao so via debounce do DocumentListener): o
-        // documento pode ter mudado enquanto o popup estava fechado, e se
-        // "sel" acima estava vazio o campo nem dispara o listener.
-        updatePreview();
-    }
-
-    private void hideFindBar() {
-        if (findPopup != null) {
-            findPopup.setVisible(false);
-        }
-        clearMarks();
-        textArea.requestFocusInWindow();
-    }
-
-    private JDialog getOrCreateFindPopup() {
-        if (findPopup != null) {
-            return findPopup;
-        }
-        Window owner = SwingUtilities.getWindowAncestor(this);
-        JDialog dialog = owner instanceof java.awt.Frame ? new JDialog((java.awt.Frame) owner)
-                : owner instanceof java.awt.Dialog ? new JDialog((java.awt.Dialog) owner) : new JDialog();
-        dialog.setUndecorated(true);
-        dialog.getRootPane().setWindowDecorationStyle(JRootPane.NONE);
-        findBar.setBorder(BorderFactory.createCompoundBorder(
-                BorderFactory.createLineBorder(GridTheme.HEADER_BORDER, 1, true),
-                BorderFactory.createEmptyBorder(6, 6, 6, 6)));
-        dialog.setContentPane(findBar);
-        dialog.pack();
-        dialog.addWindowFocusListener(new java.awt.event.WindowAdapter() {
-            @Override
-            public void windowLostFocus(java.awt.event.WindowEvent e) {
-                hideFindBar();
-            }
-        });
-        findPopup = dialog;
-        return dialog;
-    }
-
-    private void positionFindPopup(JDialog popup) {
-        if (!this.isShowing()) {
-            return;
-        }
-        java.awt.Point loc = this.getLocationOnScreen();
-        int x = loc.x + Math.max(0, this.getWidth() - popup.getPreferredSize().width - 16);
-        int y = loc.y + 8;
-        popup.setLocation(x, y);
-    }
-
-    /** Limpa o destaque de "marcar todos" sem mexer no texto. */
-    private void clearMarks() {
-        SearchEngine.markAll(textArea, new SearchContext());
-    }
-
-    private void configureSearch(boolean forward) {
-        searchContext.setSearchFor(findField.getText());
-        searchContext.setReplaceWith(replaceField.getText());
-        searchContext.setMatchCase(matchCaseBtn.isSelected());
-        searchContext.setWholeWord(wholeWordBtn.isSelected());
-        searchContext.setRegularExpression(regexBtn.isSelected());
-        searchContext.setSearchForward(forward);
-        searchContext.setMarkAll(true);
-        rememberHistory(FIND_HISTORY, findField.getText());
-        rememberHistory(REPLACE_HISTORY, replaceField.getText());
-    }
-
-    private static void rememberHistory(LinkedList<String> history, String value) {
-        if (value == null || value.isBlank()) {
-            return;
-        }
-        history.remove(value);
-        history.addFirst(value);
-        while (history.size() > MAX_HISTORY) {
-            history.removeLast();
-        }
-    }
-
-    /** Menu de historico ancorado no botao de relogio ao lado do campo (ver {@link #buildFindBar}). */
-    private void showHistoryMenu(JComponent anchor, JTextField field, List<String> history, Runnable onPick) {
-        JPopupMenu menu = new JPopupMenu();
-        if (history.isEmpty()) {
-            JMenuItem empty = new JMenuItem("Sem histórico nesta sessão");
-            empty.setEnabled(false);
-            menu.add(empty);
-        } else {
-            for (String entry : history) {
-                JMenuItem item = new JMenuItem(entry);
-                item.addActionListener(e -> {
-                    field.setText(entry);
-                    field.requestFocusInWindow();
-                    if (onPick != null) {
-                        onPick.run();
-                    }
-                });
-                menu.add(item);
-            }
-        }
-        menu.show(anchor, 0, anchor.getHeight());
-    }
-
-    private void findNext() {
-        if (findField.getText().isEmpty()) {
-            return;
-        }
-        configureSearch(true);
-        SearchResult result = SearchEngine.find(textArea, searchContext);
-        if (!result.wasFound()) {
-            // wrap: recomeca do inicio
-            textArea.setCaretPosition(0);
-            result = SearchEngine.find(textArea, searchContext);
-        }
-        updateStatus(result);
-    }
-
-    private void findPrevious() {
-        if (findField.getText().isEmpty()) {
-            return;
-        }
-        configureSearch(false);
-        SearchResult result = SearchEngine.find(textArea, searchContext);
-        if (!result.wasFound()) {
-            // wrap: recomeca do fim
-            textArea.setCaretPosition(textArea.getDocument().getLength());
-            result = SearchEngine.find(textArea, searchContext);
-        }
-        updateStatus(result);
-    }
-
-    private void replaceOne() {
-        if (findField.getText().isEmpty()) {
-            return;
-        }
-        configureSearch(true);
-        // Substituir e uma OPERACAO PROPRIA no historico, nunca misturada
-        // com digitacao ao redor — ver EditorUndoManager#runAsSingleEdit.
-        SearchResult[] resultHolder = { null };
-        undoManager.runAsSingleEdit(() -> {
-            SearchResult result = SearchEngine.replace(textArea, searchContext);
-            if (!result.wasFound()) {
-                textArea.setCaretPosition(0);
-                result = SearchEngine.replace(textArea, searchContext);
-            }
-            resultHolder[0] = result;
-        });
-        updateStatus(resultHolder[0]);
-    }
-
-    private void replaceAll() {
-        if (findField.getText().isEmpty()) {
-            return;
-        }
-        configureSearch(true);
-        SearchResult[] resultHolder = { null };
-        undoManager.runAsSingleEdit(() -> resultHolder[0] = SearchEngine.replaceAll(textArea, searchContext));
-        findStatus.setText(resultHolder[0].getCount() + " substituicao(oes)");
-    }
-
-    /**
-     * "3 / 18 ocorrencias" em vez de so "18 ocorrencia(s)" — pedido explicito
-     * do usuario ("Enquanto navega" mostrar a posicao atual, nao so o
-     * total). O indice ATUAL vem das marcacoes de "marcar todos" que o
-     * proprio {@link SearchEngine#find}/{@code #replace} ja deixa no
-     * highlighter (ver {@link RTextAreaHighlighter#getMarkAllHighlightRanges}) —
-     * localiza qual marcacao comeca onde a selecao atual comecou.
-     */
-    private void updateStatus(SearchResult result) {
-        int marked = result.getMarkedCount();
-        if (!result.wasFound() && marked == 0) {
-            findStatus.setText("Nenhum resultado");
-            return;
-        }
-        int current = currentOccurrenceIndex();
-        String plural = marked == 1 ? "ocorrencia" : "ocorrencias";
-        findStatus.setText(current > 0 ? (current + " / " + marked + " " + plural) : (marked + " " + plural));
-    }
-
-    private int currentOccurrenceIndex() {
-        if (!(textArea.getHighlighter() instanceof org.fife.ui.rtextarea.RTextAreaHighlighter highlighter)) {
-            return 0;
-        }
-        List<org.fife.ui.rsyntaxtextarea.DocumentRange> ranges =
-                new ArrayList<>(highlighter.getMarkAllHighlightRanges());
-        java.util.Collections.sort(ranges);
-        int selStart = textArea.getSelectionStart();
-        for (int i = 0; i < ranges.size(); i++) {
-            if (ranges.get(i).getStartOffset() == selStart) {
-                return i + 1;
-            }
-        }
-        return 0;
+        FindReplaceDialog.toggle(textArea, undoManager);
     }
 
     // ---------- Fonte e caixa ----------

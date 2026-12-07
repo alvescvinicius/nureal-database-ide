@@ -1,11 +1,12 @@
 package com.nureal.ide.resultados.grade;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 
 import javax.swing.JCheckBoxMenuItem;
 import javax.swing.JMenu;
 import javax.swing.JMenuItem;
-import javax.swing.JOptionPane;
 import javax.swing.JPopupMenu;
 import javax.swing.JTable;
 import javax.swing.SortOrder;
@@ -71,6 +72,7 @@ final class ResultHeaderContextMenu {
         menu.add(item("Limpar filtro", filter::clearFilter));
         menu.addSeparator();
 
+        menu.add(item("Copiar nome da coluna", () -> GridClipboard.copyColumnName(table, viewColumn)));
         menu.add(item("Copiar dados da coluna", () -> GridClipboard.copyColumnsData(table, viewColumn)));
         menu.add(item("Copiar coluna como IN", () -> GridClipboard.copyColumnAsIn(table, viewColumn)));
         menu.addSeparator();
@@ -134,7 +136,7 @@ final class ResultHeaderContextMenu {
     private static void promptFilter(JTable table, ResultContextMenu.FilterController filter,
             int modelColumn, String columnName) {
         // Centraliza na JANELA (nao na grade em si) — ver DialogUtil.
-        String value = JOptionPane.showInputDialog(DialogUtil.owner(table), "Filtrar \"" + columnName + "\" contendo:");
+        String value = Avisos.perguntar(DialogUtil.owner(table), "Filtrar \"" + columnName + "\" contendo:");
         if (value != null) {
             filter.filterByValue(modelColumn, value);
         }

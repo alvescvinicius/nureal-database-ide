@@ -1,5 +1,7 @@
 package com.nureal.ide.ferramentas.administracao;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 
@@ -98,7 +100,7 @@ public final class ServerStatusDialog {
                 for (Object[] row : rows) {
                     model.addRow(row);
                 }
-            }, ex -> JOptionPane.showMessageDialog(dialog, "Falha ao consultar o servidor:\n" + ex.getMessage(),
+            }, ex -> Avisos.mensagem(dialog, "Falha ao consultar o servidor:\n" + ex.getMessage(),
                     "Variáveis e status", JOptionPane.ERROR_MESSAGE));
         }
     }

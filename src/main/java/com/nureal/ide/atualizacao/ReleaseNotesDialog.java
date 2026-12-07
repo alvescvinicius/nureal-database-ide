@@ -1,5 +1,9 @@
 package com.nureal.ide.atualizacao;
 
+import com.nureal.ide.compartilhado.designsystem.Typography;
+
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
 import com.nureal.ide.compartilhado.designsystem.Spacing;
@@ -46,7 +50,7 @@ public final class ReleaseNotesDialog {
         dialog.setLayout(new BorderLayout());
 
         JLabel title = new JLabel(release.name());
-        title.setFont(title.getFont().deriveFont(Font.BOLD, 15f));
+        title.setFont(Typography.tamanho(title.getFont(), Font.BOLD, Typography.TITULO));
         title.setBorder(BorderFactory.createEmptyBorder(Spacing.LG, Spacing.LG, Spacing.SM, Spacing.LG));
         dialog.add(title, BorderLayout.NORTH);
 
@@ -90,12 +94,12 @@ public final class ReleaseNotesDialog {
             if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
                 Desktop.getDesktop().browse(URI.create(url));
             } else {
-                JOptionPane.showMessageDialog(DialogUtil.owner(parent),
+                Avisos.mensagem(DialogUtil.owner(parent),
                         "Não foi possível abrir o navegador automaticamente. Link: " + url,
                         "Abrir no GitHub", JOptionPane.INFORMATION_MESSAGE);
             }
         } catch (Exception ex) {
-            JOptionPane.showMessageDialog(DialogUtil.owner(parent),
+            Avisos.mensagem(DialogUtil.owner(parent),
                     "Não foi possível abrir o navegador: " + ex.getMessage(),
                     "Abrir no GitHub", JOptionPane.WARNING_MESSAGE);
         }

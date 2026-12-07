@@ -56,7 +56,7 @@ public final class NToast {
 
         bubbleLabel = new JLabel();
         bubbleLabel.setForeground(Color.WHITE);
-        bubbleLabel.setFont(bubbleLabel.getFont().deriveFont(12f));
+        bubbleLabel.setFont(Typography.tamanho(bubbleLabel.getFont(), Typography.ROTULO));
 
         bubble = new JPanel() {
             private static final long serialVersionUID = 1L;

@@ -19,7 +19,8 @@ import java.util.List;
  * compacto (densidade), se o keep-alive de conexao esta ligado e o intervalo
  * (em segundos) usado por ele e o estado do painel lateral (modo
  * fixado/flutuante/janela, secao aberta, se esta aberto, largura, posicao e
- * tamanho da janela separada e tamanho do popup flutuante). Formato simples chave=valor, igual ao das
+ * tamanho da janela separada e tamanho do popup flutuante) e se o contorno
+ * colorido do ambiente em volta da area de cada conexao esta ligado. Formato simples chave=valor, igual ao das
  * outras stores do projeto (ConnectionStore, SessionStore).
  */
 public class UiPreferences {
@@ -57,12 +58,12 @@ public class UiPreferences {
                          int keepAliveIntervalSeconds, int rowSpacingIndex,
                          String sidePanelMode, String sidePanelSection, boolean sidePanelOpen,
                          int sidePanelWidth, Rectangle sidePanelWindowBounds,
-                         Dimension sidePanelFloatingSize) {
+                         Dimension sidePanelFloatingSize, boolean environmentFrame) {
 
         public static State defaults() {
             return new State(false, false, DEFAULT_ZOOM_INDEX, false, true, DEFAULT_KEEP_ALIVE_SECONDS,
                     DEFAULT_ROW_SPACING_INDEX, DEFAULT_SIDE_PANEL_MODE, DEFAULT_SIDE_PANEL_SECTION, true,
-                    DEFAULT_SIDE_PANEL_WIDTH, null, null);
+                    DEFAULT_SIDE_PANEL_WIDTH, null, null, false);
         }
     }
 
@@ -90,6 +91,9 @@ public class UiPreferences {
         int sidePanelWidth = DEFAULT_SIDE_PANEL_WIDTH;
         Rectangle sidePanelWindowBounds = null;
         Dimension sidePanelFloatingSize = null;
+        // Desligado por padrao (pedido do usuario): o contorno colorido do
+        // ambiente em volta de cada conexao so aparece se for ligado.
+        boolean environmentFrame = false;
 
         List<String> lines = ArquivoSeguro.readLines(file);
         for (String raw : lines) {
@@ -117,6 +121,7 @@ public class UiPreferences {
                 case "sidePanelWidth" -> sidePanelWidth = parseWidth(value);
                 case "sidePanelWindowBounds" -> sidePanelWindowBounds = parseBounds(value);
                 case "sidePanelFloatingSize" -> sidePanelFloatingSize = parseSize(value);
+                case "environmentFrame" -> environmentFrame = Boolean.parseBoolean(value);
                 default -> {
                     // ignora chaves desconhecidas (versoes futuras)
                 }
@@ -124,7 +129,7 @@ public class UiPreferences {
         }
         return new State(sidebarOnRight, resultsVertical, zoomIndex, compactMode, keepAliveEnabled,
                 keepAliveIntervalSeconds, rowSpacingIndex, sidePanelMode, sidePanelSection, sidePanelOpen,
-                sidePanelWidth, sidePanelWindowBounds, sidePanelFloatingSize);
+                sidePanelWidth, sidePanelWindowBounds, sidePanelFloatingSize, environmentFrame);
     }
 
     /** Grava as preferencias, criando a pasta se necessario. */
@@ -146,6 +151,7 @@ public class UiPreferences {
         sb.append("sidePanelSection=").append(state.sidePanelSection()).append('\n');
         sb.append("sidePanelOpen=").append(state.sidePanelOpen()).append('\n');
         sb.append("sidePanelWidth=").append(state.sidePanelWidth()).append('\n');
+        sb.append("environmentFrame=").append(state.environmentFrame()).append('\n');
         Rectangle b = state.sidePanelWindowBounds();
         if (b != null) {
             sb.append("sidePanelWindowBounds=").append(b.x).append(',').append(b.y).append(',')

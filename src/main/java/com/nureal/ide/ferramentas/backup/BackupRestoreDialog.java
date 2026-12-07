@@ -1,5 +1,7 @@
 package com.nureal.ide.ferramentas.backup;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -235,13 +237,13 @@ public final class BackupRestoreDialog {
         private void startBackup() {
             String filePath = backupFileField.getText();
             if (filePath == null || filePath.isBlank()) {
-                JOptionPane.showMessageDialog(dialog, "Escolha o arquivo de destino do backup.",
+                Avisos.mensagem(dialog, "Escolha o arquivo de destino do backup.",
                         "Backup", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             List<String> tables = specificTablesRadio.isSelected() ? tablesList.getSelectedValuesList() : List.of();
             if (specificTablesRadio.isSelected() && tables.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog, "Selecione ao menos uma tabela, ou escolha \"Todo o esquema\".",
+                Avisos.mensagem(dialog, "Selecione ao menos uma tabela, ou escolha \"Todo o esquema\".",
                         "Backup", JOptionPane.WARNING_MESSAGE);
                 return;
             }
@@ -261,19 +263,19 @@ public final class BackupRestoreDialog {
                         if (result.success()) {
                             backupProgress.setValue(100);
                             appendLog(backupLog, "Backup concluído com sucesso.");
-                            JOptionPane.showMessageDialog(dialog, "Backup salvo em \"" + filePath + "\".",
+                            Avisos.mensagem(dialog, "Backup salvo em \"" + filePath + "\".",
                                     "Backup", JOptionPane.INFORMATION_MESSAGE);
                         } else if (result.exitCode() == 0 && result.hadErrorOutput()) {
                             backupProgress.setValue(100);
                             appendLog(backupLog, "Backup concluído, mas com erros durante a execução — veja o log acima.");
-                            JOptionPane.showMessageDialog(dialog,
+                            Avisos.mensagem(dialog,
                                     "O backup terminou, mas houve erros durante a execução (ex.: falta de "
                                             + "privilégio para extrair alguma routine/trigger) — o arquivo em \""
                                             + filePath + "\" pode estar incompleto. Veja o log para detalhes.",
                                     "Backup", JOptionPane.WARNING_MESSAGE);
                         } else {
                             appendLog(backupLog, "mysqldump encerrou com código " + result.exitCode() + ".");
-                            JOptionPane.showMessageDialog(dialog,
+                            Avisos.mensagem(dialog,
                                     "O backup terminou com erro (código " + result.exitCode()
                                             + ") — veja o log para detalhes.",
                                     "Backup", JOptionPane.ERROR_MESSAGE);
@@ -283,7 +285,7 @@ public final class BackupRestoreDialog {
                         startBackupButton.setEnabled(true);
                         backupProgress.setIndeterminate(false);
                         appendLog(backupLog, "Falha: " + ex.getMessage());
-                        JOptionPane.showMessageDialog(dialog,
+                        Avisos.mensagem(dialog,
                                 "Não foi possível rodar o mysqldump:\n" + ex.getMessage()
                                         + "\n\nVerifique se o MySQL Client Tools esta instalado e se o caminho do executavel esta correto.",
                                 "Backup", JOptionPane.ERROR_MESSAGE);
@@ -366,7 +368,7 @@ public final class BackupRestoreDialog {
 
         private void startRestore() {
             String filePath = restoreFileField.getText();
-            int confirm = JOptionPane.showConfirmDialog(dialog,
+            int confirm = Avisos.confirmar(dialog,
                     "Restaurar \"" + filePath + "\" no esquema \"" + schemaName + "\" agora?",
                     "Restaurar", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
             if (confirm != JOptionPane.YES_OPTION) {
@@ -386,18 +388,18 @@ public final class BackupRestoreDialog {
                         if (result.success()) {
                             restoreProgress.setValue(100);
                             appendLog(restoreLog, "Restauração concluída com sucesso.");
-                            JOptionPane.showMessageDialog(dialog, "Restauração concluída.",
+                            Avisos.mensagem(dialog, "Restauração concluída.",
                                     "Restaurar", JOptionPane.INFORMATION_MESSAGE);
                         } else if (result.exitCode() == 0 && result.hadErrorOutput()) {
                             restoreProgress.setValue(100);
                             appendLog(restoreLog, "Restauração concluída, mas com erros durante a execução — veja o log acima.");
-                            JOptionPane.showMessageDialog(dialog,
+                            Avisos.mensagem(dialog,
                                     "A restauração terminou, mas houve erros durante a execução — o esquema \""
                                             + schemaName + "\" pode estar incompleto. Veja o log para detalhes.",
                                     "Restaurar", JOptionPane.WARNING_MESSAGE);
                         } else {
                             appendLog(restoreLog, "mysql encerrou com código " + result.exitCode() + ".");
-                            JOptionPane.showMessageDialog(dialog,
+                            Avisos.mensagem(dialog,
                                     "A restauração terminou com erro (código " + result.exitCode()
                                             + ") — veja o log para detalhes.",
                                     "Restaurar", JOptionPane.ERROR_MESSAGE);
@@ -407,7 +409,7 @@ public final class BackupRestoreDialog {
                         restoreProgress.setIndeterminate(false);
                         updateRestoreButtonState();
                         appendLog(restoreLog, "Falha: " + ex.getMessage());
-                        JOptionPane.showMessageDialog(dialog,
+                        Avisos.mensagem(dialog,
                                 "Não foi possível rodar o mysql:\n" + ex.getMessage()
                                         + "\n\nVerifique se o MySQL Client Tools esta instalado e se o caminho do executavel esta correto.",
                                 "Restaurar", JOptionPane.ERROR_MESSAGE);

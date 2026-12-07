@@ -18,6 +18,8 @@ import java.util.concurrent.atomic.AtomicInteger;
  *       esperar outro terminal terminar.</li>
  *   <li>{@link #LOCAL_IO}: arquivos locais (historico, sessao). Uma thread,
  *       em ordem, para gravacoes nunca se atropelarem.</li>
+ *   <li>{@link #BACKGROUND}: o resto do trabalho de fundo da interface
+ *       (ver {@link Tarefas}).</li>
  * </ul>
  * Um {@code SwingWorker} e um {@code Runnable}: {@code QUERIES.execute(worker)}
  * roda o {@code doInBackground} aqui e o {@code done()} continua na EDT.
@@ -27,6 +29,15 @@ public final class AppExecutors {
     public static final ExecutorService QUERIES = Executors.newCachedThreadPool(named("nureal-query"));
 
     public static final ExecutorService LOCAL_IO = Executors.newSingleThreadExecutor(named("nureal-io"));
+
+    /**
+     * Demais tarefas de fundo da interface (metadados, arvore de objetos,
+     * esquemas, DDL, verificacao de atualizacao) — ver {@link Tarefas}. Antes
+     * rodavam no pool UNICO de 10 threads do {@code SwingWorker}, disputado
+     * por todas elas: com varias abas abertas, uma carga de metadados lenta
+     * deixava as outras na fila e a interface parecia travada.
+     */
+    public static final ExecutorService BACKGROUND = Executors.newCachedThreadPool(named("nureal-bg"));
 
     private AppExecutors() {
     }

@@ -1,4 +1,6 @@
 package com.nureal.ide.resultados.filtros;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
 import com.nureal.ide.compartilhado.designsystem.GridTheme;
 import com.nureal.ide.compartilhado.designsystem.NSearchField;
 import com.nureal.ide.compartilhado.designsystem.Buttons;
@@ -200,7 +202,7 @@ public final class ColumnFilterPopup {
         if (allKeys.isEmpty()) {
             JLabel empty = new JLabel("Sem valores para filtrar");
             Typography.tertiary(empty);
-            empty.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+            empty.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
             popup.add(empty, BorderLayout.CENTER);
         } else {
             popup.add(scroll, BorderLayout.CENTER);

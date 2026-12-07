@@ -1,5 +1,11 @@
 package com.nureal.ide.ferramentas.exportacaorelacional;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.designsystem.Spacing;
+
+import com.nureal.ide.compartilhado.concorrencia.Tarefas;
+
 import com.nureal.ide.editor.SqlEditorPane;
 import com.nureal.ide.resultados.grade.GridClipboard;
 import com.nureal.ide.resultados.grade.ResultTableModel;
@@ -60,7 +66,7 @@ public final class RelationalExportDialog {
             JTable table) {
         String tabela = GridClipboard.detectSourceTable(table);
         if (tabela == null) {
-            JOptionPane.showMessageDialog(ownerComponent,
+            Avisos.mensagem(ownerComponent,
                     "Não foi possível identificar uma ÚNICA tabela de origem para este resultado "
                             + "(JOIN, expressao ou funcao) — a exportacao com dependencias so funciona para um "
                             + "SELECT de uma tabela so.",
@@ -68,7 +74,7 @@ public final class RelationalExportDialog {
             return;
         }
         if (table.getSelectedRowCount() == 0) {
-            JOptionPane.showMessageDialog(ownerComponent, "Selecione ao menos uma linha antes de exportar.",
+            Avisos.mensagem(ownerComponent, "Selecione ao menos uma linha antes de exportar.",
                     "Exportar com dependências", JOptionPane.WARNING_MESSAGE);
             return;
         }
@@ -184,7 +190,7 @@ public final class RelationalExportDialog {
             statusLabel.setText(" Coletando dependências...");
             boolean incluirFilhos = incluirFilhosCheck.isSelected();
 
-            new SwingWorker<String, Void>() {
+            Tarefas.emSegundoPlano(new SwingWorker<String, Void>() {
                 @Override
                 protected String doInBackground() throws Exception {
                     Connection conn = connectionManager.getConnection();
@@ -214,19 +220,19 @@ public final class RelationalExportDialog {
                     } catch (Exception ex) {
                         Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
                         statusLabel.setText(" Falha ao coletar dependências.");
-                        JOptionPane.showMessageDialog(dialog,
+                        Avisos.mensagem(dialog,
                                 "Falha ao coletar dependências:\n" + cause.getMessage(), "Exportar com dependências",
                                 JOptionPane.ERROR_MESSAGE);
                     }
                 }
-            }.execute();
+            });
         }
 
         private void showPreview() {
             if (previewArea == null) {
                 previewArea = new org.fife.ui.rsyntaxtextarea.RSyntaxTextArea();
                 SqlEditorPane.styleAsReadOnlySql(previewArea);
-                previewArea.setBorder(BorderFactory.createEmptyBorder(8, 8, 8, 8));
+                previewArea.setBorder(BorderFactory.createEmptyBorder(Spacing.SM, Spacing.SM, Spacing.SM, Spacing.SM));
                 centerPanel.removeAll();
                 centerPanel.add(new JScrollPane(previewArea), BorderLayout.CENTER);
             }
@@ -253,7 +259,7 @@ public final class RelationalExportDialog {
             try {
                 Files.writeString(file.toPath(), scriptGerado, StandardCharsets.UTF_8);
             } catch (IOException ex) {
-                JOptionPane.showMessageDialog(dialog, "Falha ao salvar arquivo:\n" + ex.getMessage(),
+                Avisos.mensagem(dialog, "Falha ao salvar arquivo:\n" + ex.getMessage(),
                         "Exportar com dependências", JOptionPane.ERROR_MESSAGE);
             }
         }

@@ -52,7 +52,9 @@ public final class Buttons {
 
     /** Botao secundario: contorno fino, cantos arredondados, sem preenchimento — a maioria dos botoes do app. */
     public static void styleSecondary(JButton button) {
-        button.putClientProperty("JButton.buttonType", "roundRect");
+        // Sem "JButton.buttonType=roundRect": esse tipo ignora o "arc" e
+        // arredonda as pontas por inteiro (pilula) — destoava dos campos e
+        // botoes primarios (arc 6) ao lado, nos dialogos e barras.
         button.putClientProperty(FlatClientProperties.STYLE, "arc: 6; borderWidth: 1");
         button.setMargin(new Insets(4, 10, 4, 10));
     }

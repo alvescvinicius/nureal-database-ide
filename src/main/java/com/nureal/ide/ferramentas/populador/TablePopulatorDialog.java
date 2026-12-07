@@ -1,5 +1,9 @@
 package com.nureal.ide.ferramentas.populador;
 
+import com.nureal.ide.compartilhado.ui.Avisos;
+
+import com.nureal.ide.compartilhado.concorrencia.AppExecutors;
+
 import com.nureal.ide.compartilhado.ui.DialogUtil;
 import com.nureal.ide.compartilhado.ui.MetadataTableStyle;
 import com.nureal.ide.janela.Conexao;
@@ -210,17 +214,17 @@ public final class TablePopulatorDialog {
             try {
                 quantidade = Integer.parseInt(quantityField.getText().trim());
             } catch (NumberFormatException ex) {
-                JOptionPane.showMessageDialog(dialog, "Informe um número válido de linhas.", "Popular tabela",
+                Avisos.mensagem(dialog, "Informe um número válido de linhas.", "Popular tabela",
                         JOptionPane.WARNING_MESSAGE);
                 return;
             }
             if (quantidade <= 0) {
-                JOptionPane.showMessageDialog(dialog, "A quantidade de linhas deve ser maior que zero.",
+                Avisos.mensagem(dialog, "A quantidade de linhas deve ser maior que zero.",
                         "Popular tabela", JOptionPane.WARNING_MESSAGE);
                 return;
             }
             if (quantidade > AVISO_LINHAS) {
-                int choice = JOptionPane.showConfirmDialog(dialog,
+                int choice = Avisos.confirmar(dialog,
                         quantidade + " linhas pode ser lento e usar bastante memoria/tempo de banco.\n\nContinuar?",
                         "Popular tabela", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE);
                 if (choice != JOptionPane.YES_OPTION) {
@@ -229,7 +233,7 @@ public final class TablePopulatorDialog {
             }
             List<String> fkSemAmostraObrigatoria = colunasFkSemAmostraObrigatoria();
             if (!fkSemAmostraObrigatoria.isEmpty()) {
-                JOptionPane.showMessageDialog(dialog,
+                Avisos.mensagem(dialog,
                         "Não e possível popular: a(s) coluna(s) obrigatória(s) " + fkSemAmostraObrigatoria
                                 + " referenciam tabela(s) pai VAZIA(S) (sem nenhuma linha pra amostrar). "
                                 + "Popule a tabela pai primeiro.",
@@ -319,7 +323,7 @@ public final class TablePopulatorDialog {
                         String msg = cancelado[0]
                                 ? "Cancelado: " + inseridas + " linha(s) já inseridas em \"" + tableName + "\"."
                                 : inseridas + " linha(s) inseridas em \"" + tableName + "\" com sucesso.";
-                        JOptionPane.showMessageDialog(dialog, msg, "Popular tabela",
+                        Avisos.mensagem(dialog, msg, "Popular tabela",
                                 JOptionPane.INFORMATION_MESSAGE);
                         if (!cancelado[0]) {
                             dialog.dispose();
@@ -328,12 +332,12 @@ public final class TablePopulatorDialog {
                         Throwable cause = (ex.getCause() != null) ? ex.getCause() : ex;
                         progressBar.setVisible(false);
                         progressLabel.setText(" Falha ao popular a tabela.");
-                        JOptionPane.showMessageDialog(dialog, "Falha ao popular a tabela:\n" + cause.getMessage(),
+                        Avisos.mensagem(dialog, "Falha ao popular a tabela:\n" + cause.getMessage(),
                                 "Popular tabela", JOptionPane.ERROR_MESSAGE);
                     }
                 }
             };
-            worker.execute();
+            AppExecutors.QUERIES.execute(worker); // grava no banco: mesmo executor das execucoes SQL
         }
     }
 }
